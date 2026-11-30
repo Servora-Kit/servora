@@ -2,15 +2,17 @@ package http
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net/url"
-	"strings"
-	"time"
-
 	"log/slog"
+	"slices"
+	"strings"
+	"sync"
 
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	"github.com/Servora-Kit/servora/transport/client/endpoint"
+	"github.com/Servora-Kit/servora/obs/metrics"
+	"github.com/Servora-Kit/servora/transport"
+	"github.com/Servora-Kit/servora/transport/internal/endpoint"
 	_ "github.com/go-kratos/kratos/contrib/encoding/json/v3"
 	_ "github.com/go-kratos/kratos/v3/encoding/protojson"
 	"github.com/go-kratos/kratos/v3/middleware"
@@ -20,18 +22,24 @@ import (
 
 const Type = "http"
 
+// ErrClosed 表示 Dialer 已关闭，拒绝继续建立或返回客户端。
+var ErrClosed = errors.New("http dialer is closed")
+
 type Option func(*dialerOptions)
 
 type dialerOptions struct {
-	data       *corev1.Data
-	discovery  registry.Discovery
-	middleware []middleware.Middleware
-	logger     *slog.Logger
+	cfg                   *corev1.Data_Client
+	discovery             registry.Discovery
+	obs                   *corev1.Observability
+	metrics               *metrics.Metrics
+	logger                *slog.Logger
+	disableCircuitBreaker bool
+	middleware            []middleware.Middleware
 }
 
-func WithData(data *corev1.Data) Option {
+func WithConfig(cfg *corev1.Data_Client) Option {
 	return func(o *dialerOptions) {
-		o.data = data
+		o.cfg = cfg
 	}
 }
 
@@ -41,124 +49,123 @@ func WithDiscovery(discovery registry.Discovery) Option {
 	}
 }
 
-func WithMiddleware(mw ...middleware.Middleware) Option {
+func WithObservability(obs *corev1.Observability, m *metrics.Metrics, l *slog.Logger) Option {
 	return func(o *dialerOptions) {
-		o.middleware = append([]middleware.Middleware(nil), mw...)
-	}
-}
-
-func WithLogger(l *slog.Logger) Option {
-	return func(o *dialerOptions) {
+		o.obs = obs
+		o.metrics = m
 		o.logger = l
 	}
 }
 
+func WithoutCircuitBreaker() Option {
+	return func(o *dialerOptions) {
+		o.disableCircuitBreaker = true
+	}
+}
+
+func WithMiddleware(mw ...middleware.Middleware) Option {
+	return func(o *dialerOptions) {
+		o.middleware = slices.Clone(mw)
+	}
+}
+
+// Dialer 按下游 target 复用共享 *khttp.Client，并在 Close 时统一释放全部客户端。
 type Dialer struct {
-	httpClients map[string]*corev1.Data_Client_Endpoint
-	discovery   registry.Discovery
-	middleware  []middleware.Middleware
-	logger      *slog.Logger
+	index      map[string]*corev1.Data_Client_Endpoint
+	discovery  registry.Discovery
+	middleware []middleware.Middleware
+	bgCtx      context.Context
+	bgCancel   context.CancelFunc
+
+	mu      sync.Mutex
+	closed  bool
+	clients map[string]*khttp.Client
 }
 
-func NewDialer(opts ...Option) *Dialer {
-	o := dialerOptions{}
+func NewDialer(opts ...Option) (*Dialer, func(), error) {
+	var o dialerOptions
 	for _, opt := range opts {
-		if opt != nil {
-			opt(&o)
-		}
+		opt(&o)
 	}
 
-	httpClients, err := BuildClientConfigIndex(o.data)
+	index, err := endpoint.IndexByProtocol(o.cfg, Type)
 	if err != nil {
-		panic(fmt.Sprintf("build http client config index: %v", err))
+		return nil, nil, fmt.Errorf("build http client config index: %w", err)
 	}
 
-	return &Dialer{
-		httpClients: httpClients,
-		discovery:   o.discovery,
-		middleware:  o.middleware,
-		logger:      o.logger,
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	d := &Dialer{
+		index:      index,
+		discovery:  o.discovery,
+		middleware: transport.ClientMiddleware(o.obs, o.metrics, o.logger, !o.disableCircuitBreaker, o.middleware...),
+		bgCtx:      bgCtx,
+		bgCancel:   bgCancel,
+		clients:    make(map[string]*khttp.Client),
 	}
+	return d, func() { _ = d.Close() }, nil
 }
 
+// Dial 返回指向 target 的共享 *khttp.Client；返回的客户端归 Dialer 持有，由 Dialer.Close 统一关闭。
 func (d *Dialer) Dial(ctx context.Context, target string) (*khttp.Client, error) {
-	if ctx == nil {
-		ctx = context.Background()
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	defaultTimeout := 5 * time.Second
 	target = strings.TrimSpace(target)
 	if target == "" {
-		return nil, fmt.Errorf("http dial target is empty")
+		return nil, errors.New("http dial target is empty")
 	}
 
-	defaultEndpoint := resolveDefaultHTTPEndpoint(target)
-	ep, timeout, configured := resolveConnectionConfig(target, d.httpClients, defaultEndpoint, defaultTimeout)
-	if ep == "" {
-		return nil, fmt.Errorf("http endpoint not configured for target: %s", target)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.closed {
+		return nil, ErrClosed
 	}
-	if d.logger != nil {
-		if configured {
-			d.logger.Info("using configured http endpoint", "target", target, "endpoint", ep)
-		} else {
-			d.logger.Info("using direct http endpoint", "target", target, "endpoint", ep)
-		}
+	if client := d.clients[target]; client != nil {
+		return client, nil
+	}
+
+	resolved, err := endpoint.ResolveClient(d.index, Type, target)
+	if err != nil {
+		return nil, err
 	}
 
 	opts := []khttp.ClientOption{
-		khttp.WithEndpoint(ep),
-		khttp.WithTimeout(timeout),
+		khttp.WithEndpoint(resolved.Endpoint),
+		khttp.WithTimeout(resolved.Timeout),
+		khttp.WithMiddleware(d.middleware...),
 	}
-	if len(d.middleware) > 0 {
-		opts = append(opts, khttp.WithMiddleware(d.middleware...))
-	}
-	if strings.HasPrefix(ep, "discovery:///") && d.discovery != nil {
+	if resolved.UseDiscovery && d.discovery != nil {
 		opts = append(opts, khttp.WithDiscovery(d.discovery))
 	}
-
-	client, err := khttp.NewClient(ctx, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("build http client for target %s: %w", target, err)
+	if resolved.TLSConfig != nil {
+		opts = append(opts, khttp.WithTLSConfig(resolved.TLSConfig))
 	}
+
+	client, err := khttp.NewClient(d.bgCtx, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("create http client for %s: %w", target, err)
+	}
+	d.clients[target] = client
 	return client, nil
 }
 
-// BuildClientConfigIndex 预构建 HTTP 客户端配置索引，避免热路径重复遍历配置列表。
-func BuildClientConfigIndex(dataCfg *corev1.Data) (map[string]*corev1.Data_Client_Endpoint, error) {
-	return endpoint.IndexByProtocol(dataCfg, Type)
-}
-
-func resolveConnectionConfig(
-	serviceName string,
-	httpConfigs map[string]*corev1.Data_Client_Endpoint,
-	defaultEndpoint string,
-	defaultTimeout time.Duration,
-) (string, time.Duration, bool) {
-	ep := defaultEndpoint
-	timeout := defaultTimeout
-
-	httpCfg, ok := httpConfigs[serviceName]
-	if !ok || httpCfg == nil {
-		return ep, timeout, false
+// Close 幂等关闭 Dialer 持有的全部共享客户端及其后台发现上下文。
+func (d *Dialer) Close() error {
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return nil
 	}
+	d.closed = true
+	d.bgCancel()
+	clients := d.clients
+	d.clients = nil
+	d.mu.Unlock()
 
-	if d := httpCfg.GetTimeout(); d != nil {
-		if v := d.AsDuration(); v > 0 {
-			timeout = v
-		}
+	var errs []error
+	for _, client := range clients {
+		errs = append(errs, client.Close())
 	}
-	if v := strings.TrimSpace(httpCfg.GetEndpoint()); v != "" {
-		ep = v
-	}
-
-	return ep, timeout, true
-}
-
-func resolveDefaultHTTPEndpoint(target string) string {
-	if target == "" {
-		return ""
-	}
-	if _, err := url.ParseRequestURI(target); err == nil && strings.Contains(target, "://") {
-		return target
-	}
-	return "discovery:///" + target
+	return errors.Join(errs...)
 }

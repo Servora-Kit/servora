@@ -1,91 +1,109 @@
-package http
+package http_test
 
 import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	clhttp "github.com/Servora-Kit/servora/transport/client/http"
 )
 
-func TestBuildHTTPClientConfigIndex(t *testing.T) {
-	dataCfg := &corev1.Data{
-		Client: &corev1.Data_Client{
+func TestDialer_ReusesSharedClientAndClosesIdempotently(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	dialer, cleanup, err := clhttp.NewDialer(
+		clhttp.WithConfig(&corev1.Data_Client{
 			Services: []*corev1.Data_Client_Service{
-				nil,
 				{
-					Name: " master ",
+					Name: "worker.service",
 					Endpoints: []*corev1.Data_Client_Endpoint{
-						nil,
-						{Protocol: "http", Endpoint: "http://first"},
-						{Protocol: "grpc", Endpoint: "grpc://master"},
+						{Protocol: "http", Endpoint: srv.URL},
 					},
 				},
-				{
-					Name: "worker",
-					Endpoints: []*corev1.Data_Client_Endpoint{
-						{Protocol: "http", Endpoint: "http://worker"},
+			},
+		}),
+		clhttp.WithoutCircuitBreaker(),
+	)
+	if err != nil {
+		t.Fatalf("NewDialer: %v", err)
+	}
+	defer cleanup()
+
+	shortCtx, cancel := context.WithCancel(t.Context())
+	c1, err := dialer.Dial(shortCtx, " worker.service ")
+	if err != nil {
+		t.Fatalf("first Dial: %v", err)
+	}
+	// 首次调用的短生命周期 ctx 取消后，不影响共享客户端继续服务后续请求。
+	cancel()
+
+	c2, err := dialer.Dial(t.Context(), "worker.service")
+	if err != nil {
+		t.Fatalf("second Dial: %v", err)
+	}
+	if c1 != c2 {
+		t.Fatal("expected shared *khttp.Client for identical target")
+	}
+
+	var out map[string]bool
+	if err := c2.Invoke(t.Context(), http.MethodGet, "/ping", nil, &out); err != nil || !out["ok"] {
+		t.Fatalf("Invoke = %v, %v", out, err)
+	}
+
+	direct, err := dialer.Dial(t.Context(), srv.URL)
+	if err != nil || direct == c1 {
+		t.Fatalf("direct target = %v, %v (expected distinct client)", direct, err)
+	}
+
+	if err := dialer.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := dialer.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if _, err := dialer.Dial(t.Context(), "worker.service"); !errors.Is(err, clhttp.ErrClosed) {
+		t.Fatalf("Dial after Close = %v, want ErrClosed", err)
+	}
+}
+
+func TestDialer_ValidationAndTLSError(t *testing.T) {
+	if _, _, err := clhttp.NewDialer(clhttp.WithConfig(&corev1.Data_Client{
+		Services: []*corev1.Data_Client_Service{{Name: " "}},
+	})); err == nil {
+		t.Fatal("expected invalid config error")
+	}
+
+	dialer, cleanup, err := clhttp.NewDialer(clhttp.WithConfig(&corev1.Data_Client{
+		Services: []*corev1.Data_Client_Service{
+			{
+				Name: "bad-tls",
+				Endpoints: []*corev1.Data_Client_Endpoint{
+					{
+						Protocol: "http",
+						Endpoint: "https://127.0.0.1:18443",
+						Tls:      &tlspb.TLS{Enable: true, CertPath: "/missing.pem"},
 					},
 				},
 			},
 		},
-	}
-
-	index, err := BuildClientConfigIndex(dataCfg)
+	}))
 	if err != nil {
-		t.Fatalf("build index failed: %v", err)
+		t.Fatalf("NewDialer: %v", err)
 	}
-	if len(index) != 2 {
-		t.Fatalf("expected 2 indexed services, got %d", len(index))
-	}
+	defer cleanup()
 
-	if got := index["master"]; got == nil || got.GetEndpoint() != "http://first" {
-		t.Fatalf("expected master http config to be indexed, got %#v", got)
+	if _, err := dialer.Dial(t.Context(), ""); err == nil {
+		t.Fatal("expected empty target error")
 	}
-
-	if got := index["worker"]; got == nil || got.GetEndpoint() != "http://worker" {
-		t.Fatalf("expected worker config to be indexed, got %#v", got)
-	}
-}
-
-func TestDialer_DialWithDirectTarget(t *testing.T) {
-	d := NewDialer()
-	client, err := d.Dial(t.Context(), "http://127.0.0.1:8080")
-	if err != nil {
-		t.Fatalf("dial failed: %v", err)
-	}
-	if client == nil {
-		t.Fatal("expected non-nil client")
-	}
-	_ = client.Close()
-}
-
-func TestResolveDefaultHTTPEndpoint(t *testing.T) {
-	cases := []struct {
-		name   string
-		target string
-		want   string
-	}{
-		{
-			name:   "direct http url",
-			target: "http://127.0.0.1:8080",
-			want:   "http://127.0.0.1:8080",
-		},
-		{
-			name:   "direct https url",
-			target: "https://api.example.com",
-			want:   "https://api.example.com",
-		},
-		{
-			name:   "service name falls back to discovery",
-			target: "worker.service",
-			want:   "discovery:///worker.service",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := resolveDefaultHTTPEndpoint(tc.target); got != tc.want {
-				t.Fatalf("resolveDefaultHTTPEndpoint(%q) = %q, want %q", tc.target, got, tc.want)
-			}
-		})
+	if _, err := dialer.Dial(t.Context(), "bad-tls"); err == nil {
+		t.Fatal("expected invalid TLS config error")
 	}
 }

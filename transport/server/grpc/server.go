@@ -2,26 +2,22 @@ package grpc
 
 import (
 	"fmt"
-	"net/url"
-	"strconv"
 	"strings"
 
-	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
-
 	svrtls "github.com/Servora-Kit/servora/security/tls"
-	"github.com/Servora-Kit/servora/transport/server/endpoint"
+	"github.com/Servora-Kit/servora/transport"
+	"github.com/Servora-Kit/servora/transport/internal/endpoint"
+	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 )
 
-func NewServer(opts ...ServerOption) *kgrpc.Server {
-	o := &serverOptions{}
+func NewServer(opts ...ServerOption) (*kgrpc.Server, error) {
+	var o serverOptions
 	for _, opt := range opts {
-		opt(o)
+		opt(&o)
 	}
 
-	var serverOpts []kgrpc.ServerOption
-
-	if len(o.middleware) > 0 {
-		serverOpts = append(serverOpts, kgrpc.Middleware(o.middleware...))
+	serverOpts := []kgrpc.ServerOption{
+		kgrpc.Middleware(transport.ServerMiddleware(o.obs, o.metrics, o.logger, !o.disableRateLimit, o.middleware...)...),
 	}
 
 	if o.conf != nil {
@@ -36,34 +32,18 @@ func NewServer(opts ...ServerOption) *kgrpc.Server {
 		if timeout := listen.GetTimeout(); timeout != nil {
 			serverOpts = append(serverOpts, kgrpc.Timeout(timeout.AsDuration()))
 		}
-		if tlsCfg := svrtls.MustBuildServerTLS(o.conf.GetTls()); tlsCfg != nil {
+
+		tlsCfg, err := svrtls.BuildServerTLS(o.conf.GetTls())
+		if err != nil {
+			return nil, fmt.Errorf("build grpc server TLS config: %w", err)
+		}
+		if tlsCfg != nil {
 			serverOpts = append(serverOpts, kgrpc.TLSConfig(tlsCfg))
 		}
 
-		advertiseEndpoint := ""
-		advertiseHost := ""
-		if adv := o.conf.GetAdvertise(); adv != nil {
-			advertiseEndpoint = adv.GetEndpoint()
-			advertiseHost = adv.GetHost()
-		}
-
-		secure := o.conf.GetTls() != nil && o.conf.GetTls().GetEnable()
-		scheme := "grpc"
-		if secure {
-			scheme = "grpcs"
-		}
-		q := url.Values{}
-		q.Set("isSecure", strconv.FormatBool(secure))
-
-		ep, err := endpoint.ResolveRegistry(endpoint.RegistryInput{
-			Scheme:   scheme,
-			BindAddr: bindAddr,
-			Endpoint: advertiseEndpoint,
-			Host:     advertiseHost,
-			Query:    q,
-		})
+		ep, err := endpoint.ResolveRegistry("grpc", bindAddr, tlsCfg != nil, o.conf.GetAdvertise())
 		if err != nil {
-			panic(fmt.Sprintf("resolve grpc registry endpoint: %v", err))
+			return nil, fmt.Errorf("resolve grpc registry endpoint: %w", err)
 		}
 		if ep != nil {
 			serverOpts = append(serverOpts, kgrpc.Endpoint(ep))
@@ -71,10 +51,8 @@ func NewServer(opts ...ServerOption) *kgrpc.Server {
 	}
 
 	srv := kgrpc.NewServer(serverOpts...)
-
 	for _, reg := range o.registrars {
 		reg(srv)
 	}
-
-	return srv
+	return srv, nil
 }

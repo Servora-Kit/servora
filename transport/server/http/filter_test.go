@@ -21,12 +21,11 @@ func TestFiltersCoverHandlersInOrder(t *testing.T) {
 			})
 		}
 	}
-	srv := NewServer(WithFilter(filter("first")), WithFilter(filter("second")), WithServices(func(s *khttp.Server) {
+	srv := mustServer(t, WithFilter(filter("first")), WithFilter(filter("second")), WithServices(func(s *khttp.Server) {
 		s.HandleFunc("/direct", func(w http.ResponseWriter, _ *http.Request) {
 			calls = append(calls, "handler")
 			w.WriteHeader(http.StatusNoContent)
 		})
-		// 生成的 HTTP registrar 使用同一个 Route/Context 接口。
 		s.Route("/").GET("/generated", func(ctx khttp.Context) error {
 			calls = append(calls, "handler")
 			ctx.Response().WriteHeader(http.StatusNoContent)
@@ -46,8 +45,8 @@ func TestFiltersCoverHandlersInOrder(t *testing.T) {
 
 func TestCORSPreflightPrecedesFilters(t *testing.T) {
 	called := false
-	srv := NewServer(WithCORS(&corsv1.CORS{Enable: true, AllowedOrigins: []string{"https://example.test"}, AllowedMethods: []string{"GET"}}), WithFilter(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := mustServer(t, WithCORS(&corsv1.CORS{Enable: true, AllowedOrigins: []string{"https://example.test"}, AllowedMethods: []string{"GET"}}), WithFilter(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			called = true
 			http.Error(w, "store unavailable", http.StatusServiceUnavailable)
 		})

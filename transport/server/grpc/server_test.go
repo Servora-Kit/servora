@@ -13,141 +13,86 @@ import (
 	"testing"
 	"time"
 
+	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
 	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 	"google.golang.org/protobuf/proto"
-
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
 )
 
-func TestNewServer_NoOptions(t *testing.T) {
-	srv := NewServer()
-	if srv == nil {
-		t.Fatal("expected non-nil server")
+func TestNewServer_OptionsAndServices(t *testing.T) {
+	if _, err := NewServer(); err != nil {
+		t.Fatalf("NewServer() error = %v", err)
 	}
-}
+	if _, err := NewServer(WithConfig(nil), WithoutRateLimit(), WithMiddleware(recovery.Recovery())); err != nil {
+		t.Fatalf("NewServer(options) error = %v", err)
+	}
 
-func TestNewServer_WithNilConfig(t *testing.T) {
-	srv := NewServer(WithConfig(nil))
-	if srv == nil {
-		t.Fatal("expected non-nil server with nil config")
-	}
-}
-
-func TestNewServer_WithMiddleware(t *testing.T) {
-	srv := NewServer(WithMiddleware(recovery.Recovery()))
-	if srv == nil {
-		t.Fatal("expected non-nil server")
-	}
-}
-
-func TestNewServer_WithEmptyMiddleware(t *testing.T) {
-	srv := NewServer(WithMiddleware())
-	if srv == nil {
-		t.Fatal("expected non-nil server with empty middleware")
-	}
-}
-
-func TestNewServer_WithServices(t *testing.T) {
-	called := false
-	srv := NewServer(WithServices(func(s *kgrpc.Server) {
-		called = true
-		_ = s
-	}))
-	if srv == nil {
-		t.Fatal("expected non-nil server")
-	}
-	if !called {
-		t.Fatal("expected registrar to be called")
-	}
-}
-
-func TestNewServer_WithMultipleServices(t *testing.T) {
 	callCount := 0
-	srv := NewServer(WithServices(
-		func(s *kgrpc.Server) { callCount++ },
-		func(s *kgrpc.Server) { callCount++ },
-		func(s *kgrpc.Server) { callCount++ },
+	srv, err := NewServer(WithServices(
+		func(*kgrpc.Server) { callCount++ },
+		func(*kgrpc.Server) { callCount++ },
 	))
-	if srv == nil {
-		t.Fatal("expected non-nil server")
+	if err != nil || srv == nil {
+		t.Fatalf("NewServer(WithServices) = %v, %v", srv, err)
 	}
-	if callCount != 3 {
-		t.Fatalf("expected 3 registrars called, got %d", callCount)
+	if callCount != 2 {
+		t.Fatalf("registrars called = %d, want 2", callCount)
 	}
 }
 
-func TestNewServer_WithTLSConfig_EndpointUsesGRPCS(t *testing.T) {
-	tmp := t.TempDir()
-	certPath, keyPath := writeSelfSignedPair(t, tmp)
+func TestNewServer_TLSAndAdvertiseEndpoints(t *testing.T) {
+	certPath, keyPath := writeSelfSignedPair(t, t.TempDir())
 
-	cfg := &corev1.Server_GRPC{
+	srv, err := NewServer(WithConfig(&corev1.Server_GRPC{
 		Listen: &corev1.Server_Listen{Addr: proto.String(":0")},
-		Tls: &tlspb.TLS{
-			Enable:   true,
-			CertPath: certPath,
-			KeyPath:  keyPath,
-		},
-	}
-
-	srv := NewServer(WithConfig(cfg))
-	if srv == nil {
-		t.Fatal("expected non-nil server")
-	}
-
-	ep, err := srv.Endpoint()
+		Tls:    &tlspb.TLS{Enable: true, CertPath: certPath, KeyPath: keyPath},
+	}))
 	if err != nil {
-		t.Fatalf("Endpoint() error = %v", err)
+		t.Fatalf("NewServer(TLS) error = %v", err)
 	}
-	if ep.Scheme != "grpcs" {
-		t.Fatalf("expected endpoint scheme grpcs, got %q", ep.Scheme)
+	ep, err := srv.Endpoint()
+	if err != nil || ep.Scheme != "grpcs" {
+		t.Fatalf("TLS Endpoint = %v, %v", ep, err)
 	}
-}
 
-func TestNewServer_WithAdvertiseHost_EndpointUsesAdvertiseHost(t *testing.T) {
-	cfg := &corev1.Server_GRPC{
+	srv, err = NewServer(WithConfig(&corev1.Server_GRPC{
 		Listen:    &corev1.Server_Listen{Addr: proto.String("0.0.0.0:0")},
 		Advertise: &corev1.Server_Advertise{Host: "host.docker.internal"},
-	}
-
-	srv := NewServer(WithConfig(cfg))
-	if srv == nil {
-		t.Fatal("expected non-nil server")
-	}
-
-	ep, err := srv.Endpoint()
+	}))
 	if err != nil {
-		t.Fatalf("Endpoint() error = %v", err)
+		t.Fatalf("NewServer(AdvertiseHost) error = %v", err)
 	}
-	if got, want := ep.Host, "host.docker.internal:0"; got != want {
-		t.Fatalf("expected host %q, got %q", want, got)
+	ep, err = srv.Endpoint()
+	if err != nil || ep.Host != "host.docker.internal:0" || ep.Scheme != "grpc" || ep.Query().Get("isSecure") != "false" {
+		t.Fatalf("AdvertiseHost Endpoint = %v, %v", ep, err)
 	}
-	if got, want := ep.Scheme, "grpc"; got != want {
-		t.Fatalf("expected scheme %q, got %q", want, got)
+
+	srv, err = NewServer(WithConfig(&corev1.Server_GRPC{
+		Listen:    &corev1.Server_Listen{Addr: proto.String(":0")},
+		Advertise: &corev1.Server_Advertise{Endpoint: "grpc://example.internal:18011?isSecure=false"},
+	}))
+	if err != nil {
+		t.Fatalf("NewServer(AdvertiseEndpoint) error = %v", err)
 	}
-	if got, want := ep.Query().Get("isSecure"), "false"; got != want {
-		t.Fatalf("expected isSecure=%q, got %q", want, got)
+	ep, err = srv.Endpoint()
+	if err != nil || ep.String() != "grpc://example.internal:18011?isSecure=false" {
+		t.Fatalf("AdvertiseEndpoint = %v, %v", ep, err)
 	}
 }
 
-func TestNewServer_WithAdvertiseEndpoint_EndpointUsesExplicitValue(t *testing.T) {
-	cfg := &corev1.Server_GRPC{
-		Listen:    &corev1.Server_Listen{Addr: proto.String(":0")},
-		Advertise: &corev1.Server_Advertise{Endpoint: "grpc://example.internal:18011?isSecure=false"},
+func TestNewServer_ConfigurationErrorsReturnErrorWithoutPanic(t *testing.T) {
+	if _, err := NewServer(WithConfig(&corev1.Server_GRPC{
+		Tls: &tlspb.TLS{Enable: true, CertPath: "/missing.pem", KeyPath: "/missing.key"},
+	})); err == nil {
+		t.Fatal("expected invalid TLS config error")
 	}
 
-	srv := NewServer(WithConfig(cfg))
-	if srv == nil {
-		t.Fatal("expected non-nil server")
-	}
-
-	ep, err := srv.Endpoint()
-	if err != nil {
-		t.Fatalf("Endpoint() error = %v", err)
-	}
-	if got, want := ep.String(), "grpc://example.internal:18011?isSecure=false"; got != want {
-		t.Fatalf("expected endpoint %q, got %q", want, got)
+	if _, err := NewServer(WithConfig(&corev1.Server_GRPC{
+		Listen:    &corev1.Server_Listen{Addr: proto.String("bad-addr")},
+		Advertise: &corev1.Server_Advertise{Host: "10.0.0.1"},
+	})); err == nil {
+		t.Fatal("expected invalid bind addr error")
 	}
 }
 
@@ -160,10 +105,8 @@ func writeSelfSignedPair(t *testing.T, dir string) (string, string) {
 	}
 
 	tpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject: pkix.Name{
-			CommonName: "servora.test",
-		},
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "servora.test"},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
@@ -192,6 +135,5 @@ func writeSelfSignedPair(t *testing.T, dir string) (string, string) {
 	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
 		t.Fatalf("write key file: %v", err)
 	}
-
 	return certPath, keyPath
 }

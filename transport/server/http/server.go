@@ -2,30 +2,26 @@ package http
 
 import (
 	"fmt"
-	"net/url"
-	"strconv"
 	"strings"
 
+	svrtls "github.com/Servora-Kit/servora/security/tls"
+	"github.com/Servora-Kit/servora/transport"
+	"github.com/Servora-Kit/servora/transport/internal/endpoint"
+	"github.com/Servora-Kit/servora/transport/server/http/internal/apidocs"
+	"github.com/Servora-Kit/servora/transport/server/http/internal/cors"
 	_ "github.com/go-kratos/kratos/contrib/encoding/json/v3"
 	_ "github.com/go-kratos/kratos/v3/encoding/protojson"
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
-
-	svrtls "github.com/Servora-Kit/servora/security/tls"
-	"github.com/Servora-Kit/servora/transport/server/endpoint"
-	"github.com/Servora-Kit/servora/transport/server/http/apidocs"
-	"github.com/Servora-Kit/servora/transport/server/http/cors"
 )
 
-func NewServer(opts ...ServerOption) *khttp.Server {
-	o := &serverOptions{}
+func NewServer(opts ...ServerOption) (*khttp.Server, error) {
+	var o serverOptions
 	for _, opt := range opts {
-		opt(o)
+		opt(&o)
 	}
 
-	var serverOpts []khttp.ServerOption
-
-	if len(o.middleware) > 0 {
-		serverOpts = append(serverOpts, khttp.Middleware(o.middleware...))
+	serverOpts := []khttp.ServerOption{
+		khttp.Middleware(transport.ServerMiddleware(o.obs, o.metrics, o.logger, !o.disableRateLimit, o.middleware...)...),
 	}
 
 	if o.conf != nil {
@@ -40,34 +36,18 @@ func NewServer(opts ...ServerOption) *khttp.Server {
 		if timeout := listen.GetTimeout(); timeout != nil {
 			serverOpts = append(serverOpts, khttp.Timeout(timeout.AsDuration()))
 		}
-		if tlsCfg := svrtls.MustBuildServerTLS(o.conf.GetTls()); tlsCfg != nil {
+
+		tlsCfg, err := svrtls.BuildServerTLS(o.conf.GetTls())
+		if err != nil {
+			return nil, fmt.Errorf("build http server TLS config: %w", err)
+		}
+		if tlsCfg != nil {
 			serverOpts = append(serverOpts, khttp.TLSConfig(tlsCfg))
 		}
 
-		advertiseEndpoint := ""
-		advertiseHost := ""
-		if adv := o.conf.GetAdvertise(); adv != nil {
-			advertiseEndpoint = adv.GetEndpoint()
-			advertiseHost = adv.GetHost()
-		}
-
-		secure := o.conf.GetTls() != nil && o.conf.GetTls().GetEnable()
-		scheme := "http"
-		if secure {
-			scheme = "https"
-		}
-		q := url.Values{}
-		q.Set("isSecure", strconv.FormatBool(secure))
-
-		ep, err := endpoint.ResolveRegistry(endpoint.RegistryInput{
-			Scheme:   scheme,
-			BindAddr: bindAddr,
-			Endpoint: advertiseEndpoint,
-			Host:     advertiseHost,
-			Query:    q,
-		})
+		ep, err := endpoint.ResolveRegistry("http", bindAddr, tlsCfg != nil, o.conf.GetAdvertise())
 		if err != nil {
-			panic(fmt.Sprintf("resolve http registry endpoint: %v", err))
+			return nil, fmt.Errorf("resolve http registry endpoint: %w", err)
 		}
 		if ep != nil {
 			serverOpts = append(serverOpts, khttp.Endpoint(ep))
@@ -75,8 +55,8 @@ func NewServer(opts ...ServerOption) *khttp.Server {
 	}
 
 	var filters []khttp.FilterFunc
-	if cors.IsEnabled(o.cors) {
-		filters = append(filters, cors.Middleware(o.cors))
+	if corsMW := cors.Middleware(o.cors); corsMW != nil {
+		filters = append(filters, corsMW)
 	}
 	filters = append(filters, o.filters...)
 	if len(filters) > 0 {
@@ -85,13 +65,13 @@ func NewServer(opts ...ServerOption) *khttp.Server {
 
 	docs, err := apidocs.NewHandler(o.conf.GetApiDocs())
 	if err != nil {
-		panic(fmt.Errorf("server.http.api_docs: %w", err))
+		return nil, fmt.Errorf("server.http.api_docs: %w", err)
 	}
 
 	srv := khttp.NewServer(serverOpts...)
 
-	if o.metricsHandler != nil {
-		srv.Handle("/metrics", o.metricsHandler)
+	if o.metrics != nil && o.metrics.Handler != nil {
+		srv.Handle("/metrics", o.metrics.Handler)
 	}
 
 	if o.healthHandler != nil {
@@ -110,5 +90,5 @@ func NewServer(opts ...ServerOption) *khttp.Server {
 		reg(srv)
 	}
 
-	return srv
+	return srv, nil
 }

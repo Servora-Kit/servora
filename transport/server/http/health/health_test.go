@@ -9,13 +9,9 @@ import (
 	"testing"
 )
 
-type mockChecker struct {
-	name string
-	err  error
-}
+type pingerFunc func(context.Context) error
 
-func (m *mockChecker) Name() string                  { return m.name }
-func (m *mockChecker) Check(_ context.Context) error { return m.err }
+func (f pingerFunc) Ping(ctx context.Context) error { return f(ctx) }
 
 func parseJSON(t *testing.T, body []byte) map[string]any {
 	t.Helper()
@@ -27,7 +23,9 @@ func parseJSON(t *testing.T, body []byte) map[string]any {
 }
 
 func TestLivenessHandler_AlwaysReturns200(t *testing.T) {
-	h := NewBuilder().Build()
+	h := NewHandler(PingChecker("db", pingerFunc(func(context.Context) error {
+		return errors.New("down")
+	})))
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	w := httptest.NewRecorder()
 
@@ -42,33 +40,25 @@ func TestLivenessHandler_AlwaysReturns200(t *testing.T) {
 	}
 }
 
-func TestLivenessHandler_IgnoresCheckers(t *testing.T) {
-	h := NewBuilder().WithChecker(&mockChecker{name: "failing", err: errors.New("down")}).Build()
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+func TestReadinessHandler_CheckersAndEmptyState(t *testing.T) {
+	empty := NewHandler()
 	w := httptest.NewRecorder()
-
-	h.LivenessHandler().ServeHTTP(w, req)
-
+	empty.ReadinessHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if w.Code != http.StatusOK {
-		t.Fatalf("liveness should ignore checkers, got %d", w.Code)
+		t.Fatalf("expected 200 with no checkers, got %d", w.Code)
 	}
-}
 
-func TestReadinessHandler_NoCheckers(t *testing.T) {
-	h := NewBuilder().Build()
-	req := httptest.NewRequest(http.MethodGet, "/readyz", nil)
-	w := httptest.NewRecorder()
-
-	h.ReadinessHandler().ServeHTTP(w, req)
-
+	healthy := NewHandler(PingChecker("redis", pingerFunc(func(context.Context) error { return nil })))
+	w = httptest.NewRecorder()
+	healthy.ReadinessHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200 with no checkers, got %d", len(h.checkers))
+		t.Fatalf("expected 200 for healthy checker, got %d", w.Code)
 	}
-}
 
-func TestNewHandlerWithDefaults_NilDeps(t *testing.T) {
-	h := NewHandlerWithDefaults(DefaultDeps{})
-	if len(h.checkers) != 0 {
-		t.Fatalf("expected 0 checkers, got %d", len(h.checkers))
+	unhealthy := NewHandler(PingChecker("db", pingerFunc(func(context.Context) error { return errors.New("conn refused") })))
+	w = httptest.NewRecorder()
+	unhealthy.ReadinessHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for unhealthy checker, got %d", w.Code)
 	}
 }

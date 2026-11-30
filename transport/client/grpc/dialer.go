@@ -2,36 +2,44 @@ package grpc
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
-	"time"
-
 	"log/slog"
+	"slices"
+	"strings"
+	"sync"
 
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
-	svrtls "github.com/Servora-Kit/servora/security/tls"
-	"github.com/Servora-Kit/servora/transport/client/endpoint"
+	"github.com/Servora-Kit/servora/obs/metrics"
+	"github.com/Servora-Kit/servora/transport"
+	"github.com/Servora-Kit/servora/transport/internal/endpoint"
 	"github.com/go-kratos/kratos/v3/middleware"
 	"github.com/go-kratos/kratos/v3/registry"
 	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 	gogrpc "google.golang.org/grpc"
+	"google.golang.org/grpc/connectivity"
 )
 
 const Type = "grpc"
 
+// ErrClosed 表示 Dialer 已关闭，拒绝继续建立或返回连接。
+var ErrClosed = errors.New("grpc dialer is closed")
+
 type Option func(*dialerOptions)
 
 type dialerOptions struct {
-	data       *corev1.Data
-	discovery  registry.Discovery
-	logger     *slog.Logger
-	middleware []middleware.Middleware
+	cfg                   *corev1.Data_Client
+	discovery             registry.Discovery
+	obs                   *corev1.Observability
+	metrics               *metrics.Metrics
+	logger                *slog.Logger
+	disableCircuitBreaker bool
+	middleware            []middleware.Middleware
 }
 
-func WithData(data *corev1.Data) Option {
+func WithConfig(cfg *corev1.Data_Client) Option {
 	return func(o *dialerOptions) {
-		o.data = data
+		o.cfg = cfg
 	}
 }
 
@@ -41,143 +49,122 @@ func WithDiscovery(discovery registry.Discovery) Option {
 	}
 }
 
-func WithLogger(l *slog.Logger) Option {
+func WithObservability(obs *corev1.Observability, m *metrics.Metrics, l *slog.Logger) Option {
 	return func(o *dialerOptions) {
+		o.obs = obs
+		o.metrics = m
 		o.logger = l
+	}
+}
+
+func WithoutCircuitBreaker() Option {
+	return func(o *dialerOptions) {
+		o.disableCircuitBreaker = true
 	}
 }
 
 func WithMiddleware(mw ...middleware.Middleware) Option {
 	return func(o *dialerOptions) {
-		o.middleware = append([]middleware.Middleware(nil), mw...)
+		o.middleware = slices.Clone(mw)
 	}
 }
 
+// Dialer 按下游 target 复用共享 *grpc.ClientConn，并在 Close 时统一释放全部连接。
 type Dialer struct {
-	grpcClients map[string]*corev1.Data_Client_Endpoint
-	discovery   registry.Discovery
-	logger      *slog.Logger
-	middleware  []middleware.Middleware
+	index      map[string]*corev1.Data_Client_Endpoint
+	discovery  registry.Discovery
+	middleware []middleware.Middleware
+
+	mu     sync.Mutex
+	closed bool
+	conns  map[string]*gogrpc.ClientConn
 }
 
-var newGRPCClient = kgrpc.NewClient
-
-func NewDialer(opts ...Option) *Dialer {
-	o := dialerOptions{}
+func NewDialer(opts ...Option) (*Dialer, func(), error) {
+	var o dialerOptions
 	for _, opt := range opts {
-		if opt != nil {
-			opt(&o)
-		}
+		opt(&o)
 	}
 
-	grpcClients, err := BuildClientConfigIndex(o.data)
+	index, err := endpoint.IndexByProtocol(o.cfg, Type)
 	if err != nil {
-		panic(fmt.Sprintf("build grpc client config index: %v", err))
+		return nil, nil, fmt.Errorf("build grpc client config index: %w", err)
 	}
 
-	return &Dialer{
-		grpcClients: grpcClients,
-		discovery:   o.discovery,
-		logger:      o.logger,
-		middleware:  o.middleware,
+	d := &Dialer{
+		index:      index,
+		discovery:  o.discovery,
+		middleware: transport.ClientMiddleware(o.obs, o.metrics, o.logger, !o.disableCircuitBreaker, o.middleware...),
+		conns:      make(map[string]*gogrpc.ClientConn),
 	}
+	return d, func() { _ = d.Close() }, nil
 }
 
+// Dial 返回指向 target 的共享 *grpc.ClientConn；返回的连接归 Dialer 持有，由 Dialer.Close 统一关闭。
 func (d *Dialer) Dial(ctx context.Context, target string) (*gogrpc.ClientConn, error) {
-	if ctx == nil {
-		ctx = context.Background()
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	target = strings.TrimSpace(target)
 	if target == "" {
-		return nil, fmt.Errorf("grpc dial target is empty")
+		return nil, errors.New("grpc dial target is empty")
 	}
-	return createConnection(ctx, target, d.grpcClients, d.discovery, d.logger, d.middleware)
-}
 
-// BuildClientConfigIndex 预构建 gRPC 客户端配置索引，避免热路径重复遍历配置列表。
-func BuildClientConfigIndex(dataCfg *corev1.Data) (map[string]*corev1.Data_Client_Endpoint, error) {
-	return endpoint.IndexByProtocol(dataCfg, Type)
-}
+	d.mu.Lock()
+	defer d.mu.Unlock()
 
-func createConnection(
-	ctx context.Context,
-	serviceName string,
-	grpcConfigs map[string]*corev1.Data_Client_Endpoint,
-	discovery registry.Discovery,
-	l *slog.Logger,
-	mds []middleware.Middleware,
-) (*gogrpc.ClientConn, error) {
-	defaultEndpoint := fmt.Sprintf("discovery:///%s", serviceName)
-	ep, timeout, tlsCfg, configured := resolveConnectionConfig(serviceName, grpcConfigs, defaultEndpoint, 5*time.Second)
-	tlsEnabled := tlsCfg != nil && tlsCfg.GetEnable()
-	if configured && l != nil {
-		l.Info("using configured endpoint", "service", serviceName, "endpoint", ep, "tls", tlsEnabled)
+	if d.closed {
+		return nil, ErrClosed
+	}
+	if conn := d.conns[target]; conn != nil {
+		if conn.GetState() != connectivity.Shutdown {
+			return conn, nil
+		}
+		delete(d.conns, target)
+	}
+
+	resolved, err := endpoint.ResolveClient(d.index, Type, target)
+	if err != nil {
+		return nil, err
 	}
 
 	opts := []kgrpc.ClientOption{
-		kgrpc.WithEndpoint(ep),
-		kgrpc.WithTimeout(timeout),
+		kgrpc.WithEndpoint(resolved.Endpoint),
+		kgrpc.WithTimeout(resolved.Timeout),
+		kgrpc.WithMiddleware(d.middleware...),
 	}
-	if len(mds) > 0 {
-		opts = append(opts, kgrpc.WithMiddleware(mds...))
+	if resolved.UseDiscovery && d.discovery != nil {
+		opts = append(opts, kgrpc.WithDiscovery(d.discovery))
 	}
-	if ep == defaultEndpoint && discovery != nil {
-		opts = append(opts, kgrpc.WithDiscovery(discovery))
+	if resolved.TLSConfig != nil {
+		opts = append(opts, kgrpc.WithTLSConfig(resolved.TLSConfig))
 	}
 
-	conn, err := dialConnection(ctx, opts, tlsCfg)
+	conn, err := kgrpc.NewClient(ctx, opts...)
 	if err != nil {
-		if l != nil {
-			l.Error("failed to create grpc client", "service", serviceName, "err", err)
-		}
-		return nil, fmt.Errorf("failed to create grpc client for service %s: %w", serviceName, err)
+		return nil, fmt.Errorf("create grpc client for %s: %w", target, err)
 	}
-
-	if l != nil {
-		l.Info("grpc client created", "service", serviceName, "endpoint", ep, "timeout", timeout, "tls", tlsEnabled)
-	}
+	d.conns[target] = conn
 	return conn, nil
 }
 
-func dialConnection(ctx context.Context, opts []kgrpc.ClientOption, tlsCfg *tlspb.TLS) (*gogrpc.ClientConn, error) {
-	if tlsCfg != nil && tlsCfg.GetEnable() {
-		clientTLSCfg, err := svrtls.BuildClientTLS(tlsCfg)
-		if err != nil {
-			return nil, fmt.Errorf("build grpc TLS config: %w", err)
-		}
-		opts = append(opts, kgrpc.WithTLSConfig(clientTLSCfg))
+// Close 幂等关闭 Dialer 持有的全部共享连接。
+func (d *Dialer) Close() error {
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return nil
 	}
+	d.closed = true
+	conns := d.conns
+	d.conns = nil
+	d.mu.Unlock()
 
-	return newGRPCClient(ctx, opts...)
-}
-
-// resolveConnectionConfig 根据服务名解析连接配置，并在缺省时回落到默认端点与超时。
-func resolveConnectionConfig(
-	serviceName string,
-	grpcConfigs map[string]*corev1.Data_Client_Endpoint,
-	defaultEndpoint string,
-	defaultTimeout time.Duration,
-) (string, time.Duration, *tlspb.TLS, bool) {
-	ep := defaultEndpoint
-	timeout := defaultTimeout
-	var tlsCfg *tlspb.TLS
-
-	grpcCfg, ok := grpcConfigs[serviceName]
-	if !ok || grpcCfg == nil {
-		return ep, timeout, tlsCfg, false
-	}
-
-	if d := grpcCfg.GetTimeout(); d != nil {
-		if v := d.AsDuration(); v > 0 {
-			timeout = v
+	var errs []error
+	for _, conn := range conns {
+		if conn.GetState() != connectivity.Shutdown {
+			errs = append(errs, conn.Close())
 		}
 	}
-	if v := strings.TrimSpace(grpcCfg.GetEndpoint()); v != "" {
-		ep = v
-	}
-	if configuredTLS := grpcCfg.GetTls(); configuredTLS != nil {
-		tlsCfg = configuredTLS
-	}
-
-	return ep, timeout, tlsCfg, true
+	return errors.Join(errs...)
 }
