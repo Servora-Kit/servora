@@ -85,7 +85,7 @@ func TestNewServer_OptionsMetricsHealthAndAdvertise(t *testing.T) {
 			Listen:    &corev1.Server_Listen{Addr: proto.String("0.0.0.0:0")},
 			Advertise: &corev1.Server_Advertise{Host: "host.docker.internal"},
 		}),
-		WithObservability(&corev1.Observability{Trace: &corev1.Trace{Endpoint: "http://otel:4317"}}, mtc, nil),
+		WithObservability(&corev1.Observability{Trace: &corev1.Trace{Enable: true}}, mtc, nil),
 		WithoutRateLimit(),
 		WithMiddleware(recovery.Recovery()),
 		WithCORS(&corsv1.CORS{Enable: true, AllowedOrigins: []string{"*"}}),

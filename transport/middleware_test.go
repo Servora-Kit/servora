@@ -54,7 +54,7 @@ func testMetrics() *metrics.Metrics {
 }
 
 func TestServerMiddleware_OrderAndToggles(t *testing.T) {
-	obs := &corev1.Observability{Trace: &corev1.Trace{Endpoint: "http://otel:4317"}}
+	obs := &corev1.Observability{Trace: &corev1.Trace{Enable: true}}
 	mtc := testMetrics()
 
 	var order []string
@@ -91,7 +91,7 @@ func TestServerMiddleware_OrderAndToggles(t *testing.T) {
 }
 
 func TestClientMiddleware_OrderAndToggles(t *testing.T) {
-	obs := &corev1.Observability{Trace: &corev1.Trace{Endpoint: "http://otel:4317"}}
+	obs := &corev1.Observability{Trace: &corev1.Trace{Enable: true}}
 	mtc := testMetrics()
 
 	var called bool

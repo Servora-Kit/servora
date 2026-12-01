@@ -95,8 +95,26 @@ func TestNewRuntime_OptionsFillConfigAndServiceID(t *testing.T) {
 	if rt.Logger == nil {
 		t.Fatal("Logger should be initialized")
 	}
-	if len(rt.cleanups) != 3 {
-		t.Fatalf("cleanups = %d, want 3", len(rt.cleanups))
+	if rt.Metrics != nil {
+		t.Fatal("Metrics should be nil when obs.metrics is disabled")
+	}
+	if len(rt.cleanups) != 4 {
+		t.Fatalf("cleanups = %d, want 4", len(rt.cleanups))
+	}
+}
+
+func TestNewRuntime_InitializesMetricsWhenEnabled(t *testing.T) {
+	configFile := writeBootstrapConfig(t, "app:\n  name: metrics.service\n  version: v1.0.0\n  env: dev\nobs:\n  metrics:\n    prometheus:\n      enable: true\n")
+	withHostname(t, "node-m", nil)
+
+	rt, err := NewRuntime(configFile)
+	if err != nil {
+		t.Fatalf("NewRuntime() error = %v", err)
+	}
+	defer func() { _ = rt.Close(t.Context()) }()
+
+	if rt.Metrics == nil || rt.Metrics.Handler == nil {
+		t.Fatal("expected Runtime.Metrics with Prometheus handler")
 	}
 }
 

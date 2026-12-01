@@ -113,14 +113,7 @@ pass_filenames = false
 always_run = true
 stages = ["pre-push"]
 
-[[repos.hooks]]
-id = "buf-breaking"
-name = "just breaking"
-entry = "just breaking"
-language = "system"
-pass_filenames = false
-always_run = true
-stages = ["pre-push"]
+# 0.x 阶段关闭 buf-breaking 自动拦截（保留手动 just breaking），待 v1.0.0 发布前恢复
 
 [[repos.hooks]]
 id = "gen-check"

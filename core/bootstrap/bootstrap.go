@@ -12,6 +12,7 @@ import (
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
 	"github.com/Servora-Kit/servora/core/bootstrap/config"
 	slogger "github.com/Servora-Kit/servora/obs/logger"
+	"github.com/Servora-Kit/servora/obs/metrics"
 	"github.com/Servora-Kit/servora/obs/tracing"
 
 	"github.com/go-kratos/kratos/v3"
@@ -25,6 +26,7 @@ type Runtime struct {
 	Bootstrap *corev1.Bootstrap
 	Config    kconfig.Config
 	Logger    *slog.Logger
+	Metrics   *metrics.Metrics
 
 	serviceID string
 
@@ -65,7 +67,7 @@ func WithLogHandlerFunc(f slogger.LogHandlerFunc) Option {
 
 var hostnameFn = os.Hostname
 
-// NewRuntime 加载配置并初始化日志、追踪与 Kratos 应用默认项。
+// NewRuntime 加载配置并初始化日志、追踪、指标与 Kratos 应用默认项。
 func NewRuntime(configPath string, opts ...Option) (*Runtime, error) {
 	var o options
 	for _, fn := range opts {
@@ -103,22 +105,32 @@ func NewRuntime(configPath string, opts ...Option) (*Runtime, error) {
 	appLogger := sl.With("service", bc.App.Name)
 	klog.SetDefault(appLogger)
 
-	traceCleanup, err := tracing.InitTracerProvider(bc.GetObs().GetTrace(), bc.App.Name, bc.App.Env)
+	traceCloser, err := tracing.New(bc.GetObs(), bc.App)
 	if err != nil {
 		_ = logCloser(context.Background())
 		_ = c.Close()
-		return nil, err
+		return nil, fmt.Errorf("bootstrap: tracing: %w", err)
+	}
+
+	m, metricsCloser, err := metrics.New(bc.GetObs(), bc.App)
+	if err != nil {
+		_ = traceCloser(context.Background())
+		_ = logCloser(context.Background())
+		_ = c.Close()
+		return nil, fmt.Errorf("bootstrap: metrics: %w", err)
 	}
 
 	return &Runtime{
 		Bootstrap: bc,
 		Config:    c,
 		Logger:    appLogger,
+		Metrics:   m,
 		serviceID: serviceID,
 		cleanups: []func(context.Context) error{
 			func(context.Context) error { return c.Close() },
 			logCloser,
-			func(context.Context) error { traceCleanup(); return nil },
+			traceCloser,
+			metricsCloser,
 		},
 	}, nil
 }

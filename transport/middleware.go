@@ -6,6 +6,7 @@ import (
 
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
 	"github.com/Servora-Kit/servora/obs/metrics"
+	obstracing "github.com/Servora-Kit/servora/obs/tracing"
 	"github.com/go-kratos/kratos/contrib/middleware/validate/v3"
 	kmetrics "github.com/go-kratos/kratos/contrib/otel/v3/metrics"
 	"github.com/go-kratos/kratos/contrib/otel/v3/tracing"
@@ -27,7 +28,7 @@ func ServerMiddleware(
 ) []middleware.Middleware {
 	ms := make([]middleware.Middleware, 0, 6+len(extra))
 	ms = append(ms, recovery.Recovery())
-	if obs.GetTrace().GetEndpoint() != "" {
+	if obstracing.Enabled(obs) {
 		ms = append(ms, tracing.Server())
 	}
 	ms = append(ms, logging.Server(l))
@@ -60,7 +61,7 @@ func ClientMiddleware(
 ) []middleware.Middleware {
 	ms := make([]middleware.Middleware, 0, 5+len(extra))
 	ms = append(ms, recovery.Recovery())
-	if obs.GetTrace().GetEndpoint() != "" {
+	if obstracing.Enabled(obs) {
 		ms = append(ms, tracing.Client())
 	}
 	ms = append(ms, logging.Client(l))

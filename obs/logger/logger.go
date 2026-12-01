@@ -2,6 +2,8 @@ package logger
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -11,6 +13,7 @@ import (
 	"golang.org/x/term"
 
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	"github.com/Servora-Kit/servora/obs/internal/otelutil"
 )
 
 // LogHandlerFunc is a factory that produces an slog.Handler writing to w.
@@ -37,9 +40,9 @@ var isTerminal = func(fd uintptr) bool {
 	return term.IsTerminal(int(fd))
 }
 
-// New 从 Bootstrap 配置组装日志器，并在创建任何 backend 前执行 Apply。
+// New 从 Bootstrap 配置组装日志器，并在创建任何 backend 前校验全部配置。
 // 未启用可释放资源时 closer 仍可调用；调用方必须在关闭时执行 closer。
-// 配置无效时返回错误，且不创建 backend。
+// 配置无效时返回错误，且不创建任何 backend。
 func New(bc *corev1.Bootstrap, opts ...Option) (*slog.Logger, func(context.Context) error, error) {
 	if bc != nil {
 		if err := bc.Apply(); err != nil {
@@ -54,50 +57,74 @@ func New(bc *corev1.Bootstrap, opts ...Option) (*slog.Logger, func(context.Conte
 	env := envOf(bc)
 	lc := logCfgOf(bc)
 	lvl := levelOf(lc)
+	backends := lc.GetBackends()
+
+	// Pre-validate all OTel backends before opening any local/remote resources.
+	otelTransports := make(map[int]otelutil.Transport)
+	for i, b := range backends {
+		x, ok := b.GetBackend().(*corev1.Log_LogBackend_Otel)
+		if !ok || x.Otel == nil {
+			continue
+		}
+		merged := otelutil.MergeOtlp(bc.GetObs().GetOtlp(), x.Otel.GetOtlp())
+		transport, err := otelutil.ResolveTransport(merged)
+		if err != nil {
+			return nil, nil, fmt.Errorf("logger: backends[%d].otel: %w", i, err)
+		}
+		otelTransports[i] = transport
+	}
 
 	var (
 		handlers []slog.Handler
 		closers  []func(context.Context) error
 	)
 
-	for _, b := range lc.GetBackends() {
+	for i, b := range backends {
 		switch x := b.GetBackend().(type) {
 		case *corev1.Log_LogBackend_Stdout:
-			handlers = append(handlers, buildStdoutHandler(o.handlerFunc, x.Stdout, env, lvl))
+			handlers = append(handlers, wrapTraceContext(buildStdoutHandler(o.handlerFunc, x.Stdout, env, lvl)))
 		case *corev1.Log_LogBackend_File:
 			h, closer := buildFileHandler(o.handlerFunc, x.File, lvl)
 			if h != nil {
-				handlers = append(handlers, h)
+				handlers = append(handlers, wrapTraceContext(h))
 				if closer != nil {
 					closers = append(closers, closer)
 				}
 			}
 		case *corev1.Log_LogBackend_Otel:
-			h, closer := buildOtelHandler(x.Otel, lvl)
-			if h != nil {
-				handlers = append(handlers, h)
-				closers = append(closers, closer)
+			transport, ok := otelTransports[i]
+			if !ok {
+				continue
 			}
+			h, closer, err := buildOtelHandler(transport, bc.GetApp(), lvl)
+			if err != nil {
+				_ = closeAll(context.Background(), closers)
+				return nil, nil, fmt.Errorf("logger: backends[%d].otel: %w", i, err)
+			}
+			handlers = append(handlers, h)
+			closers = append(closers, closer)
 		case *corev1.Log_LogBackend_Noop:
 			handlers = append(handlers, slog.DiscardHandler)
 		}
 	}
 
 	if len(handlers) == 0 {
-		handlers = append(handlers, buildStdoutHandler(o.handlerFunc, nil, env, lvl))
+		handlers = append(handlers, wrapTraceContext(buildStdoutHandler(o.handlerFunc, nil, env, lvl)))
 	}
 
 	closer := func(ctx context.Context) error {
-		var first error
-		for _, c := range closers {
-			if err := c(ctx); err != nil && first == nil {
-				first = err
-			}
-		}
-		return first
+		return closeAll(ctx, closers)
 	}
 
 	return slog.New(fanout(handlers)), closer, nil
+}
+
+func closeAll(ctx context.Context, closers []func(context.Context) error) error {
+	var joined error
+	for _, c := range closers {
+		joined = errors.Join(joined, c(ctx))
+	}
+	return joined
 }
 
 // --- stdout backend ---

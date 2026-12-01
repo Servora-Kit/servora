@@ -173,13 +173,13 @@ Servora 复用 Kratos 的 `registry.Registrar` / `registry.Discovery` 接口，�
 
 ### 可观测性🔭
 
-Servora 默认接入 [OpenTelemetry](https://opentelemetry.io/) SDK，开箱即用：
+Servora 默认接入 [OpenTelemetry](https://opentelemetry.io/) SDK，通过 `Bootstrap.obs` 统一配置公共 `otlp` 连接与三信号开关，并由 `bootstrap.Runtime` 统一管理初始化与带上下文的 LIFO 关闭：
 
-- **Metrics** — `obs/metrics.New` 通过 OpenTelemetry Metrics SDK + [Prometheus](https://prometheus.io/) exporter 暴露 `/metrics` endpoint；业务自定义指标通过 `metrics.Meter("your/import/path")` 创建 OTel instruments，默认 Prometheus registry 上的 `promauto` 指标不会自动并入 Servora `/metrics`
-- **Tracing** — `obs/tracing.InitTracerProvider` 通过 OTLP gRPC exporter 推送到 [OTel Collector](https://opentelemetry.io/docs/collector/)，再由 Collector 转发到 [Jaeger](https://www.jaegertracing.io/) / Tempo 等任意后端
-- **Logging** — `obs/logger` 提供基于 `slog` 的结构化日志，支持 stdout/file/OTel fanout
+- **Metrics** — `obs/metrics.New` 同时支持私有 [Prometheus](https://prometheus.io/) `/metrics` 拉取与 OTLP（gRPC / HTTP）周期推送（默认附带官方 Go runtime metrics）；业务自定义指标通过 `metrics.Meter("your/import/path")` 创建
+- **Tracing** — `obs/tracing.New` 通过 OTLP gRPC / HTTP exporter（支持自定义 `headers`、`tls` 与 `timeout`）推送到 [OTel Collector](https://opentelemetry.io/docs/collector/) 或任意兼容后端
+- **Logging** — `obs/logger.New` 提供基于 `slog` 的结构化日志，支持 `stdout` / `file` / `otel` 多路输出；`stdout` / `file` 自动注入 `trace_id` / `span_id`，OTel 后端统一挂载服务 Resource 并严格遵守 `obs.log.level`
 
-本地起一套 Prometheus + Jaeger UI + Grafana 即可看到全链路指标与 trace（参考 [plateau](https://github.com/Servora-Kit/plateau) 的 compose 配置；`servora-example` 只内置 Consul / Jaeger / OTel Collector，可直接 curl `/metrics` 做 smoke）。
+本地接入参考 [plateau](https://github.com/Servora-Kit/plateau) 的 OTel Collector + OpenObserve 编排配置。
 
 ## 贡献🎉
 

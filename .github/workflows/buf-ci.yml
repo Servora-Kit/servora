@@ -36,3 +36,5 @@ jobs:
         with:
           token: ${{ secrets.BUF_TOKEN }}
           push_disable_create: true
+          # 0.x 阶段关闭自动 breaking 拦截，待 v1.0.0 发布前恢复
+          breaking: false

@@ -2,24 +2,25 @@ package metrics
 
 import (
 	"context"
-	"log/slog"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	"github.com/Servora-Kit/servora/obs/internal/otelutil"
 	kratosmetrics "github.com/go-kratos/kratos/contrib/otel/v3/metrics"
 	promclient "github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	otelruntime "go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/resource"
-	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 )
 
 const (
@@ -39,34 +40,85 @@ type Metrics struct {
 	closeErr error
 }
 
-func New(obs *corev1.Observability, app *corev1.App, l *slog.Logger) (*Metrics, func(), error) {
-	c := obs.GetMetrics()
-	if c == nil || !c.Enable {
-		if l != nil {
-			l.With("scope", "obs/metrics").Info("metrics config is empty, skip metrics init")
+// New 根据 Observability 与 App 配置初始化指标运行时，支持 Prometheus Pull 与 OTLP Push 独立开关或共存。
+// 未启用任何导出方式时返回 (nil, noop, nil)。
+func New(obs *corev1.Observability, app *corev1.App) (*Metrics, func(context.Context) error, error) {
+	if obs != nil {
+		if err := obs.Apply(); err != nil {
+			return nil, nil, fmt.Errorf("metrics: config: %w", err)
 		}
-		return nil, func() {}, nil
 	}
 
-	reg := promclient.NewRegistry()
-	reg.MustRegister(
-		collectors.NewGoCollector(),
-		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+	c := obs.GetMetrics()
+	promEnabled := c.GetPrometheus().GetEnable()
+	otlpCfg := c.GetOtlp()
+	otlpEnabled := otlpCfg.GetEnable()
+	if !promEnabled && !otlpEnabled {
+		return nil, func(context.Context) error { return nil }, nil
+	}
+
+	// Validate OTLP transport before creating any exporters/readers.
+	var otlpTransport otelutil.Transport
+	if otlpEnabled {
+		var err error
+		merged := otelutil.MergeOtlp(obs.GetOtlp(), otlpCfg.GetOtlp())
+		otlpTransport, err = otelutil.ResolveTransport(merged)
+		if err != nil {
+			return nil, nil, fmt.Errorf("metrics: otlp: %w", err)
+		}
+	}
+
+	var (
+		readers []sdkmetric.Reader
+		handler http.Handler
 	)
 
-	exporter, err := otelprom.New(otelprom.WithRegisterer(reg))
-	if err != nil {
-		return nil, nil, err
+	if promEnabled {
+		reg := promclient.NewRegistry()
+		reg.MustRegister(
+			collectors.NewGoCollector(),
+			collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		)
+		promExp, err := otelprom.New(otelprom.WithRegisterer(reg))
+		if err != nil {
+			return nil, nil, fmt.Errorf("metrics: prometheus exporter: %w", err)
+		}
+		readers = append(readers, promExp)
+		handler = promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
 	}
-	provider := sdkmetric.NewMeterProvider(
-		sdkmetric.WithResource(newResource(app)),
-		sdkmetric.WithReader(exporter),
+
+	if otlpEnabled {
+		exp, err := newOTLPExporter(context.Background(), otlpTransport)
+		if err != nil {
+			return nil, nil, fmt.Errorf("metrics: otlp exporter: %w", err)
+		}
+		var periodicOpts []sdkmetric.PeriodicReaderOption
+		if interval := otlpCfg.GetExportInterval(); interval != nil {
+			periodicOpts = append(periodicOpts, sdkmetric.WithInterval(interval.AsDuration()))
+		}
+		readers = append(readers, sdkmetric.NewPeriodicReader(exp, periodicOpts...))
+	}
+
+	providerOpts := []sdkmetric.Option{
+		sdkmetric.WithResource(otelutil.NewResource(app)),
 		sdkmetric.WithView(
 			kratosmetrics.DefaultSecondsHistogramView(histogramInstrumentName(kratosmetrics.DefaultServerSecondsHistogramName)),
 			kratosmetrics.DefaultSecondsHistogramView(histogramInstrumentName(kratosmetrics.DefaultClientSecondsHistogramName)),
 		),
-	)
+	}
+	for _, r := range readers {
+		providerOpts = append(providerOpts, sdkmetric.WithReader(r))
+	}
+
+	provider := sdkmetric.NewMeterProvider(providerOpts...)
 	otel.SetMeterProvider(provider)
+
+	if otlpEnabled && !otlpCfg.GetDisableRuntimeMetrics() {
+		if err := otelruntime.Start(otelruntime.WithMeterProvider(provider)); err != nil {
+			_ = provider.Shutdown(context.Background())
+			return nil, nil, fmt.Errorf("metrics: runtime instrumentation: %w", err)
+		}
+	}
 
 	meter := provider.Meter(meterName)
 
@@ -99,13 +151,11 @@ func New(obs *corev1.Observability, app *corev1.App, l *slog.Logger) (*Metrics, 
 		ServerSeconds:  serverSeconds,
 		ClientRequests: clientRequests,
 		ClientSeconds:  clientSeconds,
-		Handler:        promhttp.HandlerFor(reg, promhttp.HandlerOpts{}),
+		Handler:        handler,
 		provider:       provider,
 	}
 
-	return m, func() {
-		_ = m.Close(context.Background())
-	}, nil
+	return m, m.Close, nil
 }
 
 func (m *Metrics) Meter(name string, opts ...metric.MeterOption) metric.Meter {
@@ -120,28 +170,36 @@ func (m *Metrics) Close(ctx context.Context) error {
 		return nil
 	}
 	m.close.Do(func() {
-		m.closeErr = m.provider.Shutdown(ctx)
+		shutdownCtx, cancel := otelutil.WithShutdownTimeout(ctx, otelutil.DefaultShutdownTimeout)
+		defer cancel()
+		m.closeErr = m.provider.Shutdown(shutdownCtx)
 	})
 	return m.closeErr
 }
 
-func newResource(app *corev1.App) *resource.Resource {
-	serviceName := strings.TrimSpace(app.GetName())
-	if serviceName == "" {
-		serviceName = "unknown-service"
+func newOTLPExporter(ctx context.Context, transport otelutil.Transport) (sdkmetric.Exporter, error) {
+	switch transport.Protocol {
+	case corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF:
+		opts := otelutil.BuildHTTPOptions(transport, otelutil.HTTPBuilders[otlpmetrichttp.Option]{
+			Endpoint:    otlpmetrichttp.WithEndpoint,
+			EndpointURL: otlpmetrichttp.WithEndpointURL,
+			Insecure:    otlpmetrichttp.WithInsecure,
+			TLS:         otlpmetrichttp.WithTLSClientConfig,
+			Headers:     otlpmetrichttp.WithHeaders,
+			Timeout:     otlpmetrichttp.WithTimeout,
+		})
+		return otlpmetrichttp.New(ctx, opts...)
+	default:
+		opts := otelutil.BuildGRPCOptions(transport, otelutil.GRPCBuilders[otlpmetricgrpc.Option]{
+			Endpoint:    otlpmetricgrpc.WithEndpoint,
+			EndpointURL: otlpmetricgrpc.WithEndpointURL,
+			Insecure:    otlpmetricgrpc.WithInsecure,
+			TLS:         otlpmetricgrpc.WithTLSCredentials,
+			Headers:     otlpmetricgrpc.WithHeaders,
+			Timeout:     otlpmetricgrpc.WithTimeout,
+		})
+		return otlpmetricgrpc.New(ctx, opts...)
 	}
-
-	attrs := []attribute.KeyValue{
-		semconv.ServiceName(serviceName),
-	}
-	if version := strings.TrimSpace(app.GetVersion()); version != "" {
-		attrs = append(attrs, semconv.ServiceVersion(version))
-	}
-	if env := strings.TrimSpace(app.GetEnv()); env != "" {
-		attrs = append(attrs, attribute.String("deployment.environment.name", env))
-	}
-
-	return resource.NewSchemaless(attrs...)
 }
 
 func histogramInstrumentName(name string) string {
