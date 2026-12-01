@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	apidocsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/apidocs/v1"
 	svrtls "github.com/Servora-Kit/servora/security/tls"
 	"github.com/Servora-Kit/servora/transport"
 	"github.com/Servora-Kit/servora/transport/internal/endpoint"
@@ -12,7 +13,14 @@ import (
 	_ "github.com/go-kratos/kratos/contrib/encoding/json/v3"
 	_ "github.com/go-kratos/kratos/v3/encoding/protojson"
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
+	"google.golang.org/protobuf/proto"
 )
+
+var defaultAPIDocsPath = func() string {
+	var cfg apidocsv1.APIDocs
+	_ = cfg.Apply()
+	return cfg.GetPath()
+}()
 
 func NewServer(opts ...ServerOption) (*khttp.Server, error) {
 	var o serverOptions
@@ -63,7 +71,7 @@ func NewServer(opts ...ServerOption) (*khttp.Server, error) {
 		serverOpts = append(serverOpts, khttp.Filter(filters...))
 	}
 
-	docs, err := apidocs.NewHandler(o.conf.GetApiDocs())
+	docs, err := apidocs.NewHandler(resolveAPIDocsConfig(o.conf.GetApiDocs(), o.apiDocsData))
 	if err != nil {
 		return nil, fmt.Errorf("server.http.api_docs: %w", err)
 	}
@@ -91,4 +99,21 @@ func NewServer(opts ...ServerOption) (*khttp.Server, error) {
 	}
 
 	return srv, nil
+}
+
+func resolveAPIDocsConfig(cfg *apidocsv1.APIDocs, embedded []byte) *apidocsv1.APIDocs {
+	if !cfg.GetEnable() || len(embedded) == 0 || len(cfg.GetDocuments()) > 0 {
+		return cfg
+	}
+	if cfg.Path != nil {
+		p := strings.TrimSpace(cfg.GetPath())
+		if p != "" && p != defaultAPIDocsPath {
+			return cfg
+		}
+	}
+	cloned := proto.Clone(cfg).(*apidocsv1.APIDocs)
+	cloned.Documents = []*apidocsv1.Document{
+		{Source: &apidocsv1.Document_Data{Data: embedded}},
+	}
+	return cloned
 }

@@ -203,3 +203,86 @@ func TestNewServer_APIDocsBootstrapConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestNewServer_WithAPIDocsData(t *testing.T) {
+	embedded := []byte("openapi: 3.1.0\ninfo: {title: Embedded, version: '1'}\npaths: {}\n")
+	override := []byte("openapi: 3.1.0\ninfo: {title: Override, version: '2'}\npaths: {}\n")
+
+	t.Run("uses embedded bytes after LoadBootstrap default Apply", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		configPath := filepath.Join(t.TempDir(), "bootstrap.yaml")
+		data := "app:\n  env: prod\nserver:\n  http:\n    listen:\n      addr: '127.0.0.1:0'\n    api_docs:\n      enable: true\n"
+		if err := os.WriteFile(configPath, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		bc, cfg, err := bootstrapconfig.LoadBootstrap(configPath, "docs.service", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cfg.Close() })
+
+		srv := mustServer(t, WithConfig(bc.GetServer().GetHttp()), WithAPIDocsData(embedded))
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/docs/openapi.yaml", nil))
+		if w.Code != http.StatusOK || w.Body.String() != string(embedded) {
+			t.Fatalf("GET /docs/openapi.yaml = %d %q, want %q", w.Code, w.Body.String(), embedded)
+		}
+		if len(bc.GetServer().GetHttp().GetApiDocs().GetDocuments()) != 0 {
+			t.Fatalf("caller config mutated: documents=%v", bc.GetServer().GetHttp().GetApiDocs().GetDocuments())
+		}
+	})
+
+	t.Run("disabled config ignores embedded bytes", func(t *testing.T) {
+		srv := mustServer(t,
+			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: false}}),
+			WithAPIDocsData(embedded),
+		)
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/docs/openapi.yaml", nil))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("GET /docs/openapi.yaml = %d, want 404", w.Code)
+		}
+	})
+
+	t.Run("explicit custom path overrides embedded bytes", func(t *testing.T) {
+		customPath := filepath.Join(t.TempDir(), "custom.yaml")
+		if err := os.WriteFile(customPath, override, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		srv := mustServer(t,
+			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: true, Path: proto.String(customPath)}}),
+			WithAPIDocsData(embedded),
+		)
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/docs/openapi.yaml", nil))
+		if w.Code != http.StatusOK || w.Body.String() != string(override) {
+			t.Fatalf("GET /docs/openapi.yaml = %d %q, want %q", w.Code, w.Body.String(), override)
+		}
+	})
+
+	t.Run("explicit documents overrides embedded bytes", func(t *testing.T) {
+		srv := mustServer(t,
+			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{
+				Enable:    true,
+				Documents: []*apidocsv1.Document{{Source: &apidocsv1.Document_Data{Data: override}}},
+			}}),
+			WithAPIDocsData(embedded),
+		)
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/docs/openapi.yaml", nil))
+		if w.Code != http.StatusOK || w.Body.String() != string(override) {
+			t.Fatalf("GET /docs/openapi.yaml = %d %q, want %q", w.Code, w.Body.String(), override)
+		}
+	})
+
+	t.Run("empty embedded bytes falls back to configured path", func(t *testing.T) {
+		missing := filepath.Join(t.TempDir(), "missing.yaml")
+		_, err := NewServer(
+			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: true, Path: proto.String(missing)}}),
+			WithAPIDocsData(nil),
+		)
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("expected os.ErrNotExist, got %v", err)
+		}
+	})
+}

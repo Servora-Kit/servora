@@ -27,6 +27,7 @@ type serverOptions struct {
 	cors             *corsv1.CORS
 	registrars       []Registrar
 	healthHandler    *health.Handler
+	apiDocsData      []byte
 }
 
 func WithConfig(c *corev1.Server_HTTP) ServerOption {
@@ -78,5 +79,14 @@ func WithServices(registrars ...Registrar) ServerOption {
 func WithHealthCheck(h *health.Handler) ServerOption {
 	return func(o *serverOptions) {
 		o.healthHandler = h
+	}
+}
+
+// WithAPIDocsData 提供默认内嵌的 OpenAPI 文档字节（通常来自 //go:embed）。
+// 仅当 server.http.api_docs.enable 为 true 且配置未显式声明 documents 或非默认 path 时生效；
+// 若配置显式指定了 documents 或自定义 path，优先使用配置来源。
+func WithAPIDocsData(data []byte) ServerOption {
+	return func(o *serverOptions) {
+		o.apiDocsData = slices.Clone(data)
 	}
 }
