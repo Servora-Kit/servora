@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
@@ -122,7 +123,7 @@ func TestNewRuntime_BindsKratosDefaultLogger(t *testing.T) {
 	old := klog.Default()
 	t.Cleanup(func() { klog.SetDefault(old) })
 
-	var buf bytes.Buffer
+	var buf syncBuffer
 
 	configFile := writeBootstrapConfig(t, "app:\n  env: dev\n")
 	withHostname(t, "node-a", nil)
@@ -139,6 +140,7 @@ func TestNewRuntime_BindsKratosDefaultLogger(t *testing.T) {
 		t.Fatalf("NewRuntime() error = %v", err)
 	}
 	defer func() { _ = rt.Close(t.Context()) }()
+	defer klog.SetDefault(old)
 
 	if klog.Default() != rt.Logger {
 		t.Fatal("expected Kratos default logger to be runtime logger")
@@ -211,4 +213,21 @@ func withHostname(t *testing.T, hostname string, err error) {
 	old := hostnameFn
 	hostnameFn = func() (string, error) { return hostname, err }
 	t.Cleanup(func() { hostnameFn = old })
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
