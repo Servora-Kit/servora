@@ -67,6 +67,62 @@
       "groupName": "go-tools"
     },
     {
+      "description": "Group Kratos runtime and contrib modules together (excluding protoc-gen-go-http in go-tools)",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "github.com/go-kratos/kratos/v3",
+        "github.com/go-kratos/kratos/contrib/**"
+      ],
+      "groupName": "kratos"
+    },
+    {
+      "description": "Group OpenTelemetry Go SDK, contrib, and proto modules together",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "go.opentelemetry.io/**"
+      ],
+      "groupName": "opentelemetry"
+    },
+    {
+      "description": "Group Buf protovalidate runtime and generated proto modules together",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "buf.build/go/protovalidate",
+        "buf.build/gen/go/bufbuild/protovalidate/**"
+      ],
+      "groupName": "protovalidate"
+    },
+    // TODO: Remove this rule once github.com/go-kratos/kratos/contrib/{config,registry}/consul/v3
+    // migrates from github.com/hashicorp/consul/api v1 to v2.
+    {
+      "description": "Hold hashicorp/consul/api on v1 while kratos contrib consul modules require v1",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "github.com/hashicorp/consul/api"
+      ],
+      "allowedVersions": "<2.0.0"
+    },
+    // TODO: Remove this rule once github.com/go-kratos/kratos/contrib/config/nacos/v3
+    // migrates from github.com/nacos-group/nacos-sdk-go v1 to v2.
+    {
+      "description": "Hold nacos-sdk-go v1 while kratos contrib config/nacos requires v1 (nacos-sdk-go/v2 is tracked separately)",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "github.com/nacos-group/nacos-sdk-go"
+      ],
+      "allowedVersions": "<2.0.0"
+    },
+    {
       "description": "Group GitHub Actions updates",
       "matchManagers": [
         "github-actions"
