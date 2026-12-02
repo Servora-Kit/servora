@@ -32,7 +32,7 @@ require (
 	github.com/hashicorp/consul/api v1.34.2
 	github.com/lyft/protoc-gen-star/v2 v2.0.4
 	github.com/nacos-group/nacos-sdk-go v1.1.6
-	github.com/nacos-group/nacos-sdk-go/v2 v2.3.5
+	github.com/nacos-group/nacos-sdk-go/v2 v2.3.6
 	github.com/prometheus/client_golang v1.23.2
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
