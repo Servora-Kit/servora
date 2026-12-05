@@ -96,6 +96,9 @@ func NewRuntime(configPath string, opts ...Option) (*Runtime, error) {
 		return nil, fmt.Errorf("bootstrap: hostname: %w", err)
 	}
 	serviceID := fmt.Sprintf("%s-%s", bc.App.Name, hostname)
+	if bc.GetRegistry().GetKubernetes().GetEnable() {
+		serviceID = hostname
+	}
 
 	sl, logCloser, err := slogger.New(bc, slogger.WithLogHandlerFunc(o.logHandlerFunc))
 	if err != nil {

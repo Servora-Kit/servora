@@ -178,6 +178,25 @@ func TestNewRuntime_ConfigValuesWinOverOptions(t *testing.T) {
 	}
 }
 
+func TestNewRuntime_KubernetesRegistryUsesPodHostnameAsServiceID(t *testing.T) {
+	configFile := writeBootstrapConfig(
+		t,
+		"app:\n  name: resourcemanager.service\n  version: v1.0.0\nregistry:\n  kubernetes:\n    enable: true\n",
+	)
+	const podName = "resourcemanager-service-74bbb8fcdb-r28xd"
+	withHostname(t, podName, nil)
+
+	rt, err := NewRuntime(configFile)
+	if err != nil {
+		t.Fatalf("NewRuntime() error = %v", err)
+	}
+	defer func() { _ = rt.Close(t.Context()) }()
+
+	if rt.serviceID != podName {
+		t.Fatalf("serviceID = %q, want %q", rt.serviceID, podName)
+	}
+}
+
 func TestNewRuntime_WithEnvPrefixRequiresName(t *testing.T) {
 	_, err := NewRuntime("does-not-matter.yaml", WithEnvPrefix())
 	if err == nil || err.Error() != "bootstrap: WithEnvPrefix requires Name option" {
