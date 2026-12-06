@@ -24,25 +24,6 @@
 
 当前 Servora 框架源码要求 **Go 1.27.3 或更新版本**。
 
-## 快速开始🏃‍♂️
-
-通过官方最佳实践项目 [Plateau](https://github.com/HoronLee/plateau) 一键体验基于 Servora 构建的多服务全栈环境（前置要求：Go 1.27.3+、Docker、[mise](https://mise.jdx.dev/)）：
-
-```bash
-git clone https://github.com/HoronLee/plateau.git
-cd plateau
-cp .env.example .env
-
-mise install
-just init
-just dev
-```
-
-> 无交互式终端时可使用后台守护模式：`just dev-up` 启动、`just dev-down` 停止本地应用进程。
-
-- 最小多服务上手示例（全容器化 / 热重载 / 端口约定 / 目录结构）见 [servora-example](https://github.com/Servora-Kit/servora-example)。
-- 生产级微服务平台最佳实践（含 IAM / OIDC、OpenFGA 授权、Kafka + ClickHouse 审计、管理后台与完整可观测栈）见 [Plateau](https://github.com/HoronLee/plateau)。
-
 ## 特性✨
 
 ### 服务端
@@ -178,8 +159,6 @@ Servora 默认接入 [OpenTelemetry](https://opentelemetry.io/) SDK，通过 `Bo
 - **Metrics** — `obs/metrics.New` 同时支持私有 [Prometheus](https://prometheus.io/) `/metrics` 拉取与 OTLP（gRPC / HTTP）周期推送（默认附带官方 Go runtime metrics）；业务自定义指标通过 `metrics.Meter("your/import/path")` 创建
 - **Tracing** — `obs/tracing.New` 通过 OTLP gRPC / HTTP exporter（支持自定义 `headers`、`tls` 与 `timeout`）推送到 [OTel Collector](https://opentelemetry.io/docs/collector/) 或任意兼容后端
 - **Logging** — `obs/logger.New` 提供基于 `slog` 的结构化日志，支持 `stdout` / `file` / `otel` 多路输出；`stdout` / `file` 自动注入 `trace_id` / `span_id`，OTel 后端统一挂载服务 Resource 并严格遵守 `obs.log.level`
-
-本地接入参考 [plateau](https://github.com/HoronLee/plateau) 的 OTel Collector + OpenObserve 编排配置。
 
 ## 贡献🎉
 
