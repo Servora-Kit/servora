@@ -20,6 +20,8 @@
   <a href="https://deepwiki.com/Servora-Kit/servora"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki" /></a>
 </p>
 
+> 本框架的标准生产级应用与参考架构见 [Plateau](https://github.com/HoronLee/plateau)（涵盖统一 OIDC 身份中心、OpenFGA 关系授权、CloudEvents 全链路审计、声明式 MCP、多租户控制面与 Kubernetes 原生编排）。
+
 **Servora** 是一个以 ProtoBuf 为契约、高性能、模块化的 Go 快速开发框架。无论您想构建一个单体应用还是微服务项目，Servora 都将是您的不二之选。
 
 当前 Servora 框架源码要求 **Go 1.27.3 或更新版本**。
