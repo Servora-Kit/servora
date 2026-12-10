@@ -62,14 +62,14 @@ func NewServer(opts ...ServerOption) (*khttp.Server, error) {
 		}
 	}
 
-	var filters []khttp.FilterFunc
+	filters := make([]khttp.FilterFunc, 0, len(o.filters)+2)
 	if corsMW := cors.Middleware(o.cors); corsMW != nil {
 		filters = append(filters, corsMW)
 	}
 	filters = append(filters, o.filters...)
-	if len(filters) > 0 {
-		serverOpts = append(serverOpts, khttp.Filter(filters...))
-	}
+	// TODO(https://github.com/go-kratos/kratos/pull/3912): 待上游合入发版并升级 Kratos 后移除 requestDisconnectFilter，详见仓库根目录 TODO.md。
+	filters = append(filters, requestDisconnectFilter)
+	serverOpts = append(serverOpts, khttp.Filter(filters...))
 
 	docs, err := apidocs.NewHandler(resolveAPIDocsConfig(o.conf.GetApiDocs(), o.apiDocsData))
 	if err != nil {
