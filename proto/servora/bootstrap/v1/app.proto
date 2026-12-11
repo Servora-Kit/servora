@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package servora.bootstrap.v1;
+
+import "servora/conf/v1/annotations.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1;bootstrapv1";
+
+// App 定义应用实例身份与运行环境配置（对应顶层 app 配置段）。
+message App {
+  option (servora.conf.v1.section) = true;
+
+  // 运行环境标识（如 dev、test、staging、prod）
+  string env = 1;
+  // 服务逻辑名称（如 identity.service）
+  string name = 2;
+  // 服务版本号
+  string version = 3;
+  reserved 5;
+  // 附加实例元数据标签（注入 Kratos 应用实例并随服务注册上报）
+  map<string, string> metadata = 6;
+  // 服务对外公开访问根地址（如 https://id.plateau.localhost）
+  string external_url = 8;
+}

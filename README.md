@@ -30,20 +30,21 @@
 
 ### 服务端
 
-Servora 提供了极为方便的 HTTP、gRPC 服务端的浅层封装。`WithConfig` 直接接收从配置文件 scan 出来的 `corev1.Server`，无需手工拼端口/网络/超时等参数。
+Servora 提供了极为方便的 HTTP、gRPC 服务端的浅层封装。`WithConfig` 直接接收从配置文件 scan 出来的 `serverv1.Server`，无需手工拼端口/网络/超时等参数。
 
 ```go
 import (
     "log/slog"
 
-    corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+    obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+    serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
     "github.com/Servora-Kit/servora/obs/metrics"
     svrgrpc "github.com/Servora-Kit/servora/transport/server/grpc"
     pb "myapp/api/gen/go/myapp/user/v1"
     kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 )
 
-func NewGRPCServer(c *corev1.Server, obs *corev1.Observability, m *metrics.Metrics, l *slog.Logger, svc *UserService) (*kgrpc.Server, error) {
+func NewGRPCServer(c *serverv1.Server, obs *obsv1.Observability, m *metrics.Metrics, l *slog.Logger, svc *UserService) (*kgrpc.Server, error) {
     return svrgrpc.NewServer(
         svrgrpc.WithConfig(c.GetGrpc()),
         svrgrpc.WithObservability(obs, m, l.With("scope", "myapp/server/grpc")),
@@ -76,16 +77,17 @@ import (
     "context"
     "log/slog"
 
-    corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+    obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+    clientv1 "github.com/Servora-Kit/servora/api/go/servora/transport/client/v1"
     "github.com/Servora-Kit/servora/obs/metrics"
     clgrpc "github.com/Servora-Kit/servora/transport/client/grpc"
     pb "myapp/api/gen/go/myapp/user/v1"
     "github.com/go-kratos/kratos/v3/registry"
 )
 
-func CallUser(ctx context.Context, obs *corev1.Observability, m *metrics.Metrics, l *slog.Logger, data *corev1.Data, d registry.Discovery) error {
+func CallUser(ctx context.Context, obs *obsv1.Observability, m *metrics.Metrics, l *slog.Logger, clientCfg *clientv1.Client, d registry.Discovery) error {
     dialer, cleanup, err := clgrpc.NewDialer(
-        clgrpc.WithConfig(data.GetClient()),
+        clgrpc.WithConfig(clientCfg),
         clgrpc.WithDiscovery(d),
         clgrpc.WithObservability(obs, m, l.With("scope", "myapp/client/grpc")),
     )
@@ -130,8 +132,8 @@ message CORS {
 
 ```go
 import (
-    "github.com/Servora-Kit/servora/core/bootstrap"
-    corsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/cors/v1"
+    corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
+    "github.com/Servora-Kit/servora/bootstrap"
 )
 
 corsCfg := &corsv1.CORS{}
@@ -143,20 +145,22 @@ if err := bootstrap.Scan(rt, corsCfg); err != nil {
 
 Kratos `Config.Watch` 不会自动重新应用配置。自行解码、原始 Scan 或手工构造的配置，需在使用前显式调用 `Apply()` 并处理错误；不要在每个读取字段的函数重复调用。普通父配置缺失时保持缺失，只有明确提供的对象才处理内部规则。
 
-### 服务治理
+### 服务治理与模块化按需引入
 
-Servora 复用 Kratos 的 `registry.Registrar` / `registry.Discovery` 接口，并在 `core/registry/` 与 `core/config/` 下内置了主流后端，可在 yaml 中按 key 切换：
+Servora 核心根模块保持纯净零治理 SDK 依赖与 DI 框架中立；服务治理驱动拆分为独立子 `go.mod`，按需引入并通过显式 `Option` 注入：
 
-| 能力 | 内置后端 |
+| 能力 | 独立子模块 |
 |---|---|
-| 服务注册与发现 | Consul / Etcd / Nacos / Kubernetes |
-| 配置中心 | Consul / Etcd / Nacos |
+| 服务注册与发现 | `registry/k8s` / `registry/etcd` / `registry/consul` / `registry/nacos` |
+| 远端配置中心 | `config/etcd` / `config/consul` / `config/nacos`（纯 `nacos-sdk-go/v2`） |
+| 共享底层客户端 | `infra/k8s` / `infra/etcd` / `infra/consul` / `infra/nacos` |
+| Google Wire 桥接（可选） | `wire`（`svrwire.ProviderSet`） |
 
-配置中心通过 Kratos source/watch 接入远端配置；Servora 只保证启动期 `LoadBootstrap` / `bootstrap.Scan` 的配置契约，不承诺远端配置变更自动触发 `servora-conf` 生成方法。
+配置中心通过 `bootstrap.WithConfigSource(...)` / `config.WithRemoteSource(...)` 显式挂载，注册中心通过 `bootstrap.WithRegistry(...)` 显式挂载；若 YAML 中配置了对应段但未在代码中注入驱动，启动期立即报错拒绝静默忽略。
 
 ### 可观测性🔭
 
-Servora 默认接入 [OpenTelemetry](https://opentelemetry.io/) SDK，通过 `Bootstrap.obs` 统一配置公共 `otlp` 连接与三信号开关，并由 `bootstrap.Runtime` 统一管理初始化与带上下文的 LIFO 关闭：
+Servora 默认接入 [OpenTelemetry](https://opentelemetry.io/) SDK，通过顶层 `obs` 配置段统一配置公共 `otlp` 连接与三信号开关，并由 `bootstrap.Runtime` 统一管理初始化与带上下文的 LIFO 关闭：
 
 - **Metrics** — `obs/metrics.New` 同时支持私有 [Prometheus](https://prometheus.io/) `/metrics` 拉取与 OTLP（gRPC / HTTP）周期推送（默认附带官方 Go runtime metrics）；业务自定义指标通过 `metrics.Meter("your/import/path")` 创建
 - **Tracing** — `obs/tracing.New` 通过 OTLP gRPC / HTTP exporter（支持自定义 `headers`、`tls` 与 `timeout`）推送到 [OTel Collector](https://opentelemetry.io/docs/collector/) 或任意兼容后端

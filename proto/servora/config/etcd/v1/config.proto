@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package servora.config.etcd.v1;
+
+import "buf/validate/validate.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/infra/etcd/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/config/etcd/v1;etcdcfgv1";
+
+// Source 定义 Etcd 远端配置源配置（对应 source.etcd 配置段）。
+message Source {
+  // 是否启用该远端配置源（默认 true）
+  optional bool enable = 1 [(servora.conf.v1.field) = {default: "true"}];
+  // Etcd 客户端连接配置
+  servora.infra.etcd.v1.Etcd client = 2 [(servora.conf.v1.field) = {required: true}];
+  // 配置键路径或前缀（默认 /config.yaml）
+  optional string key = 3 [
+    (servora.conf.v1.field) = {default: "/config.yaml"},
+    (buf.validate.field).string.min_len = 1
+  ];
+  // 是否按前缀模式批量加载与监听多个配置键
+  bool prefix = 4;
+}

@@ -1,7 +1,7 @@
 version: v2
 
 modules:
-  - path: api/protos
+  - path: proto
     name: buf.build/servora/servora
 
 deps:

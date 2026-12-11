@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	corsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/cors/v1"
+	corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
 	"github.com/Servora-Kit/servora/transport/server/http/internal/cors"
 	"google.golang.org/protobuf/types/known/durationpb"
 )

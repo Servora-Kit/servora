@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package servora.transport.client.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/security/tls/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/transport/client/v1;clientv1";
+
+// Client 定义出站服务调用拨号配置（对应顶层 client 配置段）。
+message Client {
+  option (servora.conf.v1.section) = true;
+
+  // Service 定义单个下游逻辑服务的出站端点集合。
+  message Service {
+    // 下游目标服务名称（如 identity.service）
+    string name = 1;
+    // 按通信协议划分的端点配置列表
+    repeated Endpoint endpoints = 2;
+  }
+
+  // Endpoint 定义下游服务某一通信协议的连接参数。
+  message Endpoint {
+    // 通信协议名称（如 grpc、http）
+    string protocol = 1;
+    // 连接目标地址（如 discovery:///identity.service 或静态 host:port）
+    string endpoint = 2;
+    // 请求超时时间（未设置时默认 5s）
+    google.protobuf.Duration timeout = 3;
+    // 客户端 TLS 配置
+    servora.security.tls.v1.TLS tls = 4;
+    // 协议扩展选项
+    google.protobuf.Struct options = 5;
+  }
+
+  // 下游服务出站配置列表
+  repeated Service services = 1;
+}

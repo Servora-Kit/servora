@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	confv1 "github.com/Servora-Kit/servora/api/gen/go/servora/conf/v1"
+	confv1 "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/types/pluginpb"
 )
@@ -59,7 +59,7 @@ func TestResponseFilesAndOnlyGeneratedFile(t *testing.T) {
 func TestAssertGeneratedGoCompiles(t *testing.T) {
 	AssertGeneratedGoCompiles(t, `package fixture
 
-import confv1 "github.com/Servora-Kit/servora/api/gen/go/servora/conf/v1"
+import confv1 "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 
 var _ = confv1.E_Section
 `, "fixture")

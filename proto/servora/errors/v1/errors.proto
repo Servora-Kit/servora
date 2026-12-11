@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package servora.errors.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/errors/v1;errorsv1";
+
+// default_code 定义错误原因枚举的默认 HTTP 状态码。
+extend google.protobuf.EnumOptions {
+  int32 default_code = 50500;
+}
+
+// code 覆盖单个错误原因枚举值的 HTTP 状态码。
+extend google.protobuf.EnumValueOptions {
+  int32 code = 50501;
+}

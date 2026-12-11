@@ -10,8 +10,9 @@ import (
 	"strings"
 	"time"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 	svrtls "github.com/Servora-Kit/servora/security/tls"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -28,10 +29,10 @@ const (
 	defaultServiceName     = "unknown-service"
 )
 
-// Transport holds validated runtime values resolved from a corev1.Otlp proto message.
+// Transport holds validated runtime values resolved from an obsv1.Otlp proto message.
 type Transport struct {
 	Endpoint  string
-	Protocol  corev1.OtlpProtocol
+	Protocol  obsv1.OtlpProtocol
 	IsURL     bool
 	Insecure  bool
 	TLSConfig *stdtls.Config
@@ -40,7 +41,7 @@ type Transport struct {
 }
 
 // NewResource builds a consistent OpenTelemetry Resource from bootstrap app identity.
-func NewResource(app *corev1.App) *resource.Resource {
+func NewResource(app *bootstrapv1.App) *resource.Resource {
 	serviceName := strings.TrimSpace(app.GetName())
 	if serviceName == "" {
 		serviceName = defaultServiceName
@@ -60,15 +61,15 @@ func NewResource(app *corev1.App) *resource.Resource {
 }
 
 // MergeOtlp merges a signal-level Otlp override on top of the shared obs.otlp default.
-func MergeOtlp(base, override *corev1.Otlp) *corev1.Otlp {
+func MergeOtlp(base, override *obsv1.Otlp) *obsv1.Otlp {
 	if base == nil && override == nil {
 		return nil
 	}
-	var out *corev1.Otlp
+	var out *obsv1.Otlp
 	if base != nil {
-		out = proto.Clone(base).(*corev1.Otlp)
+		out = proto.Clone(base).(*obsv1.Otlp)
 	} else {
-		out = &corev1.Otlp{}
+		out = &obsv1.Otlp{}
 	}
 	if override == nil {
 		return out
@@ -77,7 +78,7 @@ func MergeOtlp(base, override *corev1.Otlp) *corev1.Otlp {
 	if strings.TrimSpace(override.GetEndpoint()) != "" {
 		out.Endpoint = override.GetEndpoint()
 	}
-	if override.GetProtocol() != corev1.OtlpProtocol_OTLP_PROTOCOL_UNSPECIFIED {
+	if override.GetProtocol() != obsv1.OtlpProtocol_OTLP_PROTOCOL_UNSPECIFIED {
 		out.Protocol = override.GetProtocol()
 	}
 
@@ -110,8 +111,8 @@ func MergeOtlp(base, override *corev1.Otlp) *corev1.Otlp {
 	return out
 }
 
-// ResolveTransport validates a corev1.Otlp proto message into runtime exporter settings.
-func ResolveTransport(cfg *corev1.Otlp) (Transport, error) {
+// ResolveTransport validates an obsv1.Otlp proto message into runtime exporter settings.
+func ResolveTransport(cfg *obsv1.Otlp) (Transport, error) {
 	if cfg == nil {
 		return Transport{}, fmt.Errorf("otlp config is required")
 	}

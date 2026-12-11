@@ -12,7 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -81,14 +82,14 @@ func TestNew_DefaultStdoutHandler_InjectsTraceContext(t *testing.T) {
 	os.Stdout = f
 	t.Cleanup(func() { os.Stdout = old })
 
-	l, closer, err := New(&corev1.Bootstrap{
-		App: &corev1.App{Name: "svc", Env: "prod"},
-		Obs: &corev1.Observability{Log: &corev1.Log{
-			Backends: []*corev1.Log_LogBackend{{
-				Backend: &corev1.Log_LogBackend_Stdout{Stdout: &corev1.Log_StdoutBackend{Format: corev1.Log_LOG_FORMAT_JSON}},
+	l, closer, err := New(
+		&obsv1.Observability{Log: &obsv1.Log{
+			Backends: []*obsv1.Log_LogBackend{{
+				Backend: &obsv1.Log_LogBackend_Stdout{Stdout: &obsv1.Log_StdoutBackend{Format: obsv1.Log_LOG_FORMAT_JSON}},
 			}},
 		}},
-	})
+		&bootstrapv1.App{Name: "svc", Env: "prod"},
+	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -141,14 +142,14 @@ func TestNew_FileBackend_InjectsTraceContext(t *testing.T) {
 	ctx, sc := testSpanContext(t)
 
 	path := filepath.Join(t.TempDir(), "app.log")
-	l, closer, err := New(&corev1.Bootstrap{
-		App: &corev1.App{Name: "svc", Env: "prod"},
-		Obs: &corev1.Observability{Log: &corev1.Log{
-			Backends: []*corev1.Log_LogBackend{{
-				Backend: &corev1.Log_LogBackend_File{File: &corev1.Log_FileBackend{Path: &path}},
+	l, closer, err := New(
+		&obsv1.Observability{Log: &obsv1.Log{
+			Backends: []*obsv1.Log_LogBackend{{
+				Backend: &obsv1.Log_LogBackend_File{File: &obsv1.Log_FileBackend{Path: &path}},
 			}},
 		}},
-	})
+		&bootstrapv1.App{Name: "svc", Env: "prod"},
+	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -173,16 +174,16 @@ func TestNew_FileBackend_InjectsTraceContext(t *testing.T) {
 
 func TestNew_ConcurrentRequests_TraceIsolation(t *testing.T) {
 	var buf lockedBuffer
-	l, closer, err := New(&corev1.Bootstrap{
-		App: &corev1.App{Name: "svc", Env: "prod"},
-		Obs: &corev1.Observability{Log: &corev1.Log{
-			Backends: []*corev1.Log_LogBackend{{
-				Backend: &corev1.Log_LogBackend_Stdout{Stdout: &corev1.Log_StdoutBackend{}},
+	l, closer, err := New(
+		&obsv1.Observability{Log: &obsv1.Log{
+			Backends: []*obsv1.Log_LogBackend{{
+				Backend: &obsv1.Log_LogBackend_Stdout{Stdout: &obsv1.Log_StdoutBackend{}},
 			}},
 		}},
-	}, WithLogHandlerFunc(func(_ io.Writer, lvl slog.Level) slog.Handler {
-		return slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: lvl})
-	}))
+		&bootstrapv1.App{Name: "svc", Env: "prod"},
+		WithLogHandlerFunc(func(_ io.Writer, lvl slog.Level) slog.Handler {
+			return slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: lvl})
+		}))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}

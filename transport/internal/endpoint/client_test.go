@@ -4,18 +4,18 @@ import (
 	"testing"
 	"time"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
+	clientv1 "github.com/Servora-Kit/servora/api/go/servora/transport/client/v1"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 func TestIndexByProtocol_ValidationAndFiltering(t *testing.T) {
-	clientCfg := &corev1.Data_Client{
-		Services: []*corev1.Data_Client_Service{
+	clientCfg := &clientv1.Client{
+		Services: []*clientv1.Client_Service{
 			nil,
 			{
 				Name: " user ",
-				Endpoints: []*corev1.Data_Client_Endpoint{
+				Endpoints: []*clientv1.Client_Endpoint{
 					nil,
 					{Protocol: "grpc", Endpoint: "grpc://first"},
 					{Protocol: "http", Endpoint: "http://user"},
@@ -23,7 +23,7 @@ func TestIndexByProtocol_ValidationAndFiltering(t *testing.T) {
 			},
 			{
 				Name: "auth",
-				Endpoints: []*corev1.Data_Client_Endpoint{
+				Endpoints: []*clientv1.Client_Endpoint{
 					{Protocol: "grpc", Endpoint: "grpc://auth"},
 				},
 			},
@@ -44,7 +44,7 @@ func TestIndexByProtocol_ValidationAndFiltering(t *testing.T) {
 
 	errCases := []struct {
 		name     string
-		cfg      *corev1.Data_Client
+		cfg      *clientv1.Client
 		protocol string
 	}{
 		{
@@ -54,27 +54,27 @@ func TestIndexByProtocol_ValidationAndFiltering(t *testing.T) {
 		},
 		{
 			name: "empty service name",
-			cfg: &corev1.Data_Client{
-				Services: []*corev1.Data_Client_Service{{Name: " "}},
+			cfg: &clientv1.Client{
+				Services: []*clientv1.Client_Service{{Name: " "}},
 			},
 			protocol: "grpc",
 		},
 		{
 			name: "empty endpoint protocol",
-			cfg: &corev1.Data_Client{
-				Services: []*corev1.Data_Client_Service{
-					{Name: "user", Endpoints: []*corev1.Data_Client_Endpoint{{Protocol: ""}}},
+			cfg: &clientv1.Client{
+				Services: []*clientv1.Client_Service{
+					{Name: "user", Endpoints: []*clientv1.Client_Endpoint{{Protocol: ""}}},
 				},
 			},
 			protocol: "grpc",
 		},
 		{
 			name: "duplicate service protocol",
-			cfg: &corev1.Data_Client{
-				Services: []*corev1.Data_Client_Service{
+			cfg: &clientv1.Client{
+				Services: []*clientv1.Client_Service{
 					{
 						Name: "user",
-						Endpoints: []*corev1.Data_Client_Endpoint{
+						Endpoints: []*clientv1.Client_Endpoint{
 							{Protocol: "grpc", Endpoint: "127.0.0.1:9001"},
 							{Protocol: "grpc", Endpoint: "127.0.0.1:9002"},
 						},
@@ -95,7 +95,7 @@ func TestIndexByProtocol_ValidationAndFiltering(t *testing.T) {
 }
 
 func TestResolveClient_ConfiguredAndFallbackRules(t *testing.T) {
-	index := map[string]*corev1.Data_Client_Endpoint{
+	index := map[string]*clientv1.Client_Endpoint{
 		"iam.service": {
 			Protocol: "grpc",
 			Endpoint: "dns:///iam.internal:10001",

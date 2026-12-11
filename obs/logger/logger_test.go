@@ -8,11 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 )
 
 func TestNew_NilSafe(t *testing.T) {
-	l, closer, err := New(nil)
+	l, closer, err := New(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,10 +29,10 @@ func TestNew_NilSafe(t *testing.T) {
 }
 
 func TestNew_DefaultStdoutWhenEmpty(t *testing.T) {
-	l, _, err := New(&corev1.Bootstrap{
-		App: &corev1.App{Env: "dev"},
-		Obs: &corev1.Observability{Log: &corev1.Log{}},
-	})
+	l, _, err := New(
+		&obsv1.Observability{Log: &obsv1.Log{}},
+		&bootstrapv1.App{Env: "dev"},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,13 +42,11 @@ func TestNew_DefaultStdoutWhenEmpty(t *testing.T) {
 }
 
 func TestNew_NoopBackend(t *testing.T) {
-	l, _, err := New(&corev1.Bootstrap{
-		Obs: &corev1.Observability{Log: &corev1.Log{
-			Backends: []*corev1.Log_LogBackend{{
-				Backend: &corev1.Log_LogBackend_Noop{Noop: &corev1.Log_NoopBackend{}},
-			}},
+	l, _, err := New(&obsv1.Observability{Log: &obsv1.Log{
+		Backends: []*obsv1.Log_LogBackend{{
+			Backend: &obsv1.Log_LogBackend_Noop{Noop: &obsv1.Log_NoopBackend{}},
 		}},
-	})
+	}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,18 +54,18 @@ func TestNew_NoopBackend(t *testing.T) {
 }
 
 func TestNewRejectsInvalidBackendBeforeCreatingHandlers(t *testing.T) {
-	for name, backend := range map[string]*corev1.Log_LogBackend{
-		"file": {Backend: &corev1.Log_LogBackend_File{File: &corev1.Log_FileBackend{}}},
-		"otel": {Backend: &corev1.Log_LogBackend_Otel{Otel: &corev1.Log_OtelBackend{}}},
+	for name, backend := range map[string]*obsv1.Log_LogBackend{
+		"file": {Backend: &obsv1.Log_LogBackend_File{File: &obsv1.Log_FileBackend{}}},
+		"otel": {Backend: &obsv1.Log_LogBackend_Otel{Otel: &obsv1.Log_OtelBackend{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			created := false
-			_, closer, err := New(&corev1.Bootstrap{Obs: &corev1.Observability{Log: &corev1.Log{
-				Backends: []*corev1.Log_LogBackend{
-					{Backend: &corev1.Log_LogBackend_Stdout{Stdout: &corev1.Log_StdoutBackend{}}},
+			_, closer, err := New(&obsv1.Observability{Log: &obsv1.Log{
+				Backends: []*obsv1.Log_LogBackend{
+					{Backend: &obsv1.Log_LogBackend_Stdout{Stdout: &obsv1.Log_StdoutBackend{}}},
 					backend,
 				},
-			}}}, WithLogHandlerFunc(func(io.Writer, slog.Level) slog.Handler {
+			}}, nil, WithLogHandlerFunc(func(io.Writer, slog.Level) slog.Handler {
 				created = true
 				return slog.DiscardHandler
 			}))
@@ -99,12 +98,12 @@ func TestResolveStdoutJSON_EnvDefaults(t *testing.T) {
 }
 
 func TestResolveStdoutJSON_ProtoOverridesEnv(t *testing.T) {
-	textCfg := &corev1.Log_StdoutBackend{Format: corev1.Log_LOG_FORMAT_TEXT}
+	textCfg := &obsv1.Log_StdoutBackend{Format: obsv1.Log_LOG_FORMAT_TEXT}
 	if resolveStdoutJSON(textCfg, "prod") {
 		t.Error("explicit TEXT must override prod json default")
 	}
 
-	jsonCfg := &corev1.Log_StdoutBackend{Format: corev1.Log_LOG_FORMAT_JSON}
+	jsonCfg := &obsv1.Log_StdoutBackend{Format: obsv1.Log_LOG_FORMAT_JSON}
 	if !resolveStdoutJSON(jsonCfg, "dev") {
 		t.Error("explicit JSON must override dev text default")
 	}
@@ -113,16 +112,14 @@ func TestResolveStdoutJSON_ProtoOverridesEnv(t *testing.T) {
 func TestWithLogHandlerFunc_ReplacesStdout(t *testing.T) {
 	var buf bytes.Buffer
 	l, _, err := New(
-		&corev1.Bootstrap{
-			App: &corev1.App{Env: "prod"},
-			Obs: &corev1.Observability{Log: &corev1.Log{
-				Backends: []*corev1.Log_LogBackend{{
-					Backend: &corev1.Log_LogBackend_Stdout{
-						Stdout: &corev1.Log_StdoutBackend{},
-					},
-				}},
+		&obsv1.Observability{Log: &obsv1.Log{
+			Backends: []*obsv1.Log_LogBackend{{
+				Backend: &obsv1.Log_LogBackend_Stdout{
+					Stdout: &obsv1.Log_StdoutBackend{},
+				},
 			}},
-		},
+		}},
+		&bootstrapv1.App{Env: "prod"},
 		WithLogHandlerFunc(func(_ io.Writer, lvl slog.Level) slog.Handler {
 			return slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: lvl})
 		}),
@@ -138,18 +135,18 @@ func TestWithLogHandlerFunc_ReplacesStdout(t *testing.T) {
 
 func TestLevelOf(t *testing.T) {
 	tests := []struct {
-		proto corev1.Log_LogLevel
+		proto obsv1.Log_LogLevel
 		want  slog.Level
 	}{
-		{corev1.Log_LOG_LEVEL_UNSPECIFIED, slog.LevelInfo},
-		{corev1.Log_LOG_LEVEL_DEBUG, slog.LevelDebug},
-		{corev1.Log_LOG_LEVEL_INFO, slog.LevelInfo},
-		{corev1.Log_LOG_LEVEL_WARN, slog.LevelWarn},
-		{corev1.Log_LOG_LEVEL_ERROR, slog.LevelError},
+		{obsv1.Log_LOG_LEVEL_UNSPECIFIED, slog.LevelInfo},
+		{obsv1.Log_LOG_LEVEL_DEBUG, slog.LevelDebug},
+		{obsv1.Log_LOG_LEVEL_INFO, slog.LevelInfo},
+		{obsv1.Log_LOG_LEVEL_WARN, slog.LevelWarn},
+		{obsv1.Log_LOG_LEVEL_ERROR, slog.LevelError},
 	}
 	for _, tt := range tests {
 		t.Run(tt.proto.String(), func(t *testing.T) {
-			got := levelOf(&corev1.Log{Level: tt.proto})
+			got := levelOf(&obsv1.Log{Level: tt.proto})
 			if got != tt.want {
 				t.Errorf("levelOf(%v) = %v, want %v", tt.proto, got, tt.want)
 			}

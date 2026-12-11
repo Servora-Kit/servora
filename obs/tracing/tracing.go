@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	"github.com/Servora-Kit/servora/obs/internal/otelutil"
 
 	"go.opentelemetry.io/otel"
@@ -22,13 +23,13 @@ const (
 )
 
 // Enabled 报告可观测性配置是否启用了链路追踪。
-func Enabled(obs *corev1.Observability) bool {
+func Enabled(obs *obsv1.Observability) bool {
 	return obs.GetTrace().GetEnable()
 }
 
 // New 根据 Observability 与 App 配置初始化 OpenTelemetry Trace Provider，
 // 返回接收上下文的关闭函数；未启用时返回 noop closer。
-func New(obs *corev1.Observability, app *corev1.App) (func(context.Context) error, error) {
+func New(obs *obsv1.Observability, app *bootstrapv1.App) (func(context.Context) error, error) {
 	if obs != nil {
 		if err := obs.Apply(); err != nil {
 			return nil, fmt.Errorf("trace: config: %w", err)
@@ -87,7 +88,7 @@ func resolveSamplingRatio(ratio *float64, env string) float64 {
 
 func newSpanExporter(ctx context.Context, transport otelutil.Transport) (*otlptrace.Exporter, error) {
 	switch transport.Protocol {
-	case corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF:
+	case obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF:
 		opts := otelutil.BuildHTTPOptions(transport, otelutil.HTTPBuilders[otlptracehttp.Option]{
 			Endpoint:    otlptracehttp.WithEndpoint,
 			EndpointURL: otlptracehttp.WithEndpointURL,

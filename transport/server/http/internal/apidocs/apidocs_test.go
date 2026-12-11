@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	apidocsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/apidocs/v1"
+	apidocsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/apidocs/v1"
 	"github.com/Servora-Kit/servora/transport/server/http/internal/apidocs"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"

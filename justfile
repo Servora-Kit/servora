@@ -8,6 +8,8 @@ set shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 ROOT_DIR := justfile_directory()
 JUST := just_executable()
+GOMOD_UNIX := join(ROOT_DIR, "scripts/gomod.sh")
+GOMOD_WINDOWS := join(ROOT_DIR, "scripts/gomod.ps1")
 BUF_GO_GEN_TEMPLATE := env("BUF_GO_GEN_TEMPLATE", "buf.go.gen.yaml")
 BUF_TS_GEN_TEMPLATE := env("BUF_TS_GEN_TEMPLATE", "buf.typescript.gen.yaml")
 BUF_BREAKING_AGAINST := env("BUF_BREAKING_AGAINST", ".git#ref=origin/main")
@@ -42,15 +44,59 @@ init:
     @prek install
     @& "{{ JUST }}" --justfile "{{ join(ROOT_DIR, "justfile") }}" web-install
 
-# Download Go module dependencies
-[working-directory(ROOT_DIR)]
-dep:
-    @go mod download
+# List all Go modules in topological dependency order
+[unix]
+modules:
+    @bash "{{ GOMOD_UNIX }}" list
 
-# Run go mod tidy for the repository module
-[working-directory(ROOT_DIR)]
-tidy:
-    @go mod tidy
+[windows]
+modules:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" list
+
+# Download Go module dependencies across all modules
+[unix]
+dep *args:
+    @bash "{{ GOMOD_UNIX }}" dep {{ args }}
+
+[windows]
+dep *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" dep {{ args }}
+
+# Run go mod tidy across all modules in topological order
+[unix]
+tidy *args:
+    @bash "{{ GOMOD_UNIX }}" tidy {{ args }}
+
+[windows]
+tidy *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" tidy {{ args }}
+
+# Verify lockstep intra-repo require versions and local replaces
+[unix]
+verify-versions version="":
+    @if [ -n "{{ version }}" ]; then bash "{{ GOMOD_UNIX }}" verify-versions "{{ version }}"; else bash "{{ GOMOD_UNIX }}" verify-versions; fi
+
+[windows]
+verify-versions version="":
+    @if (-not [string]::IsNullOrWhiteSpace("{{ version }}")) { powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" verify-versions "{{ version }}" } else { powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" verify-versions }
+
+# Synchronize intra-repo require versions across all child modules and tidy
+[unix]
+sync-version version:
+    @bash "{{ GOMOD_UNIX }}" sync-version "{{ version }}"
+
+[windows]
+sync-version version:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" sync-version "{{ version }}"
+
+# Create local root vX.Y.Z tag and all <subpath>/vX.Y.Z tags
+[unix]
+tag version:
+    @bash "{{ GOMOD_UNIX }}" tag "{{ version }}"
+
+[windows]
+tag version:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" tag "{{ version }}"
 
 # Generate proto Go code
 [working-directory(ROOT_DIR)]
@@ -65,16 +111,16 @@ gen-ts:
 # Generate both Go and TypeScript proto code
 gen: gen-go gen-ts
 
-# Bootstrap base Go protobuf types before running custom plugins that import api/gen/go
+# Bootstrap base Go protobuf types before running custom plugins that import api/go
 [unix]
 [working-directory(ROOT_DIR)]
 _gen-go-pb:
-    @buf generate --template '{"version":"v2","plugins":[{"local":["go","tool","protoc-gen-go"],"out":"api/gen/go","opt":"paths=source_relative"}]}'
+    @buf generate --template '{"version":"v2","plugins":[{"local":["go","tool","protoc-gen-go"],"out":"api/go","opt":"paths=source_relative"}]}'
 
 [windows]
 [working-directory(ROOT_DIR)]
 _gen-go-pb:
-    @buf generate --template '{\"version\":\"v2\",\"plugins\":[{\"local\":[\"go\",\"tool\",\"protoc-gen-go\"],\"out\":\"api/gen/go\",\"opt\":\"paths=source_relative\"}]}'
+    @buf generate --template '{\"version\":\"v2\",\"plugins\":[{\"local\":[\"go\",\"tool\",\"protoc-gen-go\"],\"out\":\"api/go\",\"opt\":\"paths=source_relative\"}]}'
 
 # Wipe generated Go and TypeScript directories and regenerate
 gen-fresh: clean _gen-go-pb gen
@@ -87,7 +133,7 @@ gen-check:
     set -euo pipefail
     GOWORK=off "{{ JUST }}" --justfile "{{ join(ROOT_DIR, "justfile") }}" gen
     paths=(
-        'api/gen/go'
+        'api/go'
         'web/packages/proto-utils/src/gen'
     )
     status=0
@@ -112,7 +158,7 @@ gen-check:
     & "{{ JUST }}" --justfile "{{ join(ROOT_DIR, "justfile") }}" gen
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $paths = @(
-        "api/gen/go",
+        "api/go",
         "web/packages/proto-utils/src/gen"
     )
     $failed = $false
@@ -131,44 +177,77 @@ gen-check:
 # Remove generated Go and TypeScript directories
 [unix]
 clean:
-    rm -rf -- "{{ join(ROOT_DIR, "api/gen/go") }}" "{{ join(ROOT_DIR, "web/packages/proto-utils/src/gen") }}"
+    rm -rf -- "{{ join(ROOT_DIR, "api/go") }}" "{{ join(ROOT_DIR, "web/packages/proto-utils/src/gen") }}"
 
 [windows]
 clean:
-    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue @("{{ join(ROOT_DIR, "api/gen/go") }}", "{{ join(ROOT_DIR, "web/packages/proto-utils/src/gen") }}")
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue @("{{ join(ROOT_DIR, "api/go") }}", "{{ join(ROOT_DIR, "web/packages/proto-utils/src/gen") }}")
 
-# Run gofmt across the repository module
-[working-directory(ROOT_DIR)]
+# Build all Go modules with CGO_ENABLED=0 and GOWORK=off
+[unix]
+build *args:
+    @bash "{{ GOMOD_UNIX }}" build {{ args }}
+
+[windows]
+build *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" build {{ args }}
+
+# Run gofmt across all Go modules
+[unix]
 fmt:
-    @go fmt ./...
+    @bash "{{ GOMOD_UNIX }}" fmt
 
-# Run go vet across the repository module
-[working-directory(ROOT_DIR)]
-vet:
-    @go vet ./...
+[windows]
+fmt:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" fmt
 
-# Run unit tests (-short -race, no external deps)
-[working-directory(ROOT_DIR)]
+# Run go vet across all Go modules
+[unix]
+vet *args:
+    @bash "{{ GOMOD_UNIX }}" vet {{ args }}
+
+[windows]
+vet *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" vet {{ args }}
+
+# Run unit tests (-short -race, no external deps) across all Go modules
+[unix]
 test *args:
-    @go test -short -race -count=1 {{ args }} ./...
+    @bash "{{ GOMOD_UNIX }}" test {{ args }}
 
-# Run all tests with race detector
-[working-directory(ROOT_DIR)]
+[windows]
+test *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" test {{ args }}
+
+# Run all tests with race detector across all Go modules
+[unix]
 test-all *args:
-    @go test -race -count=1 {{ args }} ./...
+    @bash "{{ GOMOD_UNIX }}" test-all {{ args }}
 
-# Run tests with coverage profile
-[working-directory(ROOT_DIR)]
+[windows]
+test-all *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" test-all {{ args }}
+
+# Run unit tests with coverage profile across all Go modules
+[unix]
 cover *args:
-    @go test -v -race -count=1 -coverprofile=coverage.out {{ args }} ./...
+    @bash "{{ GOMOD_UNIX }}" test -coverprofile=coverage.out {{ args }}
 
-# Run web, proto, and Go static checks
-lint: web-check web-typecheck lint-proto lint-go
+[windows]
+cover *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" test -coverprofile=coverage.out {{ args }}
 
-# Run golangci-lint across the repository module
-[working-directory(ROOT_DIR)]
+# Run web, proto, version lockstep, and Go static checks
+lint: web-check web-typecheck lint-proto verify-versions lint-go
+
+# Run golangci-lint across all Go modules
+[unix]
 lint-go *args:
-    @golangci-lint run {{ args }} ./...
+    @bash "{{ GOMOD_UNIX }}" lint {{ args }}
+
+[windows]
+lint-go *args:
+    @powershell -NoProfile -ExecutionPolicy Bypass -File "{{ GOMOD_WINDOWS }}" lint {{ args }}
 
 # Run buf lint
 [working-directory(ROOT_DIR)]

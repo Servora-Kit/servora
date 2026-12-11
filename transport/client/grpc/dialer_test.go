@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
+	clientv1 "github.com/Servora-Kit/servora/api/go/servora/transport/client/v1"
 	clgrpc "github.com/Servora-Kit/servora/transport/client/grpc"
 	"github.com/go-kratos/kratos/v3/middleware"
 	gogrpc "google.golang.org/grpc"
@@ -19,11 +19,11 @@ import (
 )
 
 func TestNewDialer_InvalidConfigReturnsError(t *testing.T) {
-	_, _, err := clgrpc.NewDialer(clgrpc.WithConfig(&corev1.Data_Client{
-		Services: []*corev1.Data_Client_Service{
+	_, _, err := clgrpc.NewDialer(clgrpc.WithConfig(&clientv1.Client{
+		Services: []*clientv1.Client_Service{
 			{
 				Name: "iam.service",
-				Endpoints: []*corev1.Data_Client_Endpoint{
+				Endpoints: []*clientv1.Client_Endpoint{
 					{Protocol: "grpc", Endpoint: "127.0.0.1:10001"},
 					{Protocol: "grpc", Endpoint: "127.0.0.1:10002"},
 				},
@@ -49,11 +49,11 @@ func TestDialer_ReusesSharedConnectionAndExecutesEndToEndRPC(t *testing.T) {
 
 	var mwHits atomic.Int32
 	dialer, cleanup, err := clgrpc.NewDialer(
-		clgrpc.WithConfig(&corev1.Data_Client{
-			Services: []*corev1.Data_Client_Service{
+		clgrpc.WithConfig(&clientv1.Client{
+			Services: []*clientv1.Client_Service{
 				{
 					Name: "iam.service",
-					Endpoints: []*corev1.Data_Client_Endpoint{
+					Endpoints: []*clientv1.Client_Endpoint{
 						{Protocol: "grpc", Endpoint: lis.Addr().String()},
 					},
 				},
@@ -139,11 +139,11 @@ func TestDialer_ReusesSharedConnectionAndExecutesEndToEndRPC(t *testing.T) {
 }
 
 func TestDialer_ValidationAndFailedDialNotCached(t *testing.T) {
-	dialer, cleanup, err := clgrpc.NewDialer(clgrpc.WithConfig(&corev1.Data_Client{
-		Services: []*corev1.Data_Client_Service{
+	dialer, cleanup, err := clgrpc.NewDialer(clgrpc.WithConfig(&clientv1.Client{
+		Services: []*clientv1.Client_Service{
 			{
 				Name: "broken-tls.service",
-				Endpoints: []*corev1.Data_Client_Endpoint{
+				Endpoints: []*clientv1.Client_Endpoint{
 					{
 						Protocol: "grpc",
 						Endpoint: "127.0.0.1:19999",

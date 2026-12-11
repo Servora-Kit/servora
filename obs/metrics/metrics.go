@@ -7,7 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	"github.com/Servora-Kit/servora/obs/internal/otelutil"
 	kratosmetrics "github.com/go-kratos/kratos/contrib/otel/v3/metrics"
 	promclient "github.com/prometheus/client_golang/prometheus"
@@ -42,7 +43,7 @@ type Metrics struct {
 
 // New 根据 Observability 与 App 配置初始化指标运行时，支持 Prometheus Pull 与 OTLP Push 独立开关或共存。
 // 未启用任何导出方式时返回 (nil, noop, nil)。
-func New(obs *corev1.Observability, app *corev1.App) (*Metrics, func(context.Context) error, error) {
+func New(obs *obsv1.Observability, app *bootstrapv1.App) (*Metrics, func(context.Context) error, error) {
 	if obs != nil {
 		if err := obs.Apply(); err != nil {
 			return nil, nil, fmt.Errorf("metrics: config: %w", err)
@@ -179,7 +180,7 @@ func (m *Metrics) Close(ctx context.Context) error {
 
 func newOTLPExporter(ctx context.Context, transport otelutil.Transport) (sdkmetric.Exporter, error) {
 	switch transport.Protocol {
-	case corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF:
+	case obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF:
 		opts := otelutil.BuildHTTPOptions(transport, otelutil.HTTPBuilders[otlpmetrichttp.Option]{
 			Endpoint:    otlpmetrichttp.WithEndpoint,
 			EndpointURL: otlpmetrichttp.WithEndpointURL,

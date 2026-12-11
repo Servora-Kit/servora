@@ -98,6 +98,17 @@
       ],
       "groupName": "protovalidate"
     },
+    {
+      "description": "Manage intra-repo lockstep Servora module versions via just sync-version before release tagging",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "github.com/Servora-Kit/servora",
+        "github.com/Servora-Kit/servora/**"
+      ],
+      "enabled": false
+    },
     // TODO: Remove this rule once github.com/go-kratos/kratos/contrib/{config,registry}/consul/v3
     // migrates from github.com/hashicorp/consul/api v1 to v2.
     {
@@ -107,18 +118,6 @@
       ],
       "matchPackageNames": [
         "github.com/hashicorp/consul/api"
-      ],
-      "allowedVersions": "<2.0.0"
-    },
-    // TODO: Remove this rule once github.com/go-kratos/kratos/contrib/config/nacos/v3
-    // migrates from github.com/nacos-group/nacos-sdk-go v1 to v2.
-    {
-      "description": "Hold nacos-sdk-go v1 while kratos contrib config/nacos requires v1 (nacos-sdk-go/v2 is tracked separately)",
-      "matchManagers": [
-        "gomod"
-      ],
-      "matchPackageNames": [
-        "github.com/nacos-group/nacos-sdk-go"
       ],
       "allowedVersions": "<2.0.0"
     },

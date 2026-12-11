@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+package servora.infra.nacos.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/nacos/v1;nacosv1";
+
+// Nacos 定义 Nacos v2 客户端连接配置（对应顶层 nacos 配置段）。
+message Nacos {
+  option (servora.conf.v1.section) = true;
+
+  // Nacos 服务端主机地址
+  optional string addr = 1 [
+    (servora.conf.v1.field) = {required: true},
+    (buf.validate.field).string.min_len = 1
+  ];
+  // Nacos 服务端端口（默认 8848）
+  optional uint64 port = 2 [
+    (servora.conf.v1.field) = {default: "8848"},
+    (buf.validate.field).uint64 = {
+      gt: 0
+      lte: 65535
+    }
+  ];
+  // 命名空间 ID（留空表示 public 默认命名空间）
+  string namespace = 3;
+  // 认证用户名
+  string username = 4;
+  // 认证密码
+  string password = 5 [(servora.redact.v3.value).string = ""];
+  // 请求超时时间（默认 5s）
+  google.protobuf.Duration timeout = 6 [(servora.conf.v1.field) = {default: "5s"}];
+  // 本地日志输出目录（默认 /tmp/nacos/log）
+  optional string log_dir = 7 [(servora.conf.v1.field) = {default: "/tmp/nacos/log"}];
+  // 本地缓存目录（默认 /tmp/nacos/cache）
+  optional string cache_dir = 8 [(servora.conf.v1.field) = {default: "/tmp/nacos/cache"}];
+}

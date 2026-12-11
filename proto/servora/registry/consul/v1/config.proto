@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package servora.registry.consul.v1;
+
+import "servora/conf/v1/annotations.proto";
+import "servora/infra/consul/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/registry/consul/v1;consulregv1";
+
+// Registry 定义 Consul 服务注册与发现配置（对应 registry.consul 配置段）。
+message Registry {
+  // 是否启用 Consul 服务注册与发现（默认 true）
+  optional bool enable = 1 [(servora.conf.v1.field) = {default: "true"}];
+  // Consul 客户端连接配置
+  servora.infra.consul.v1.Consul client = 2 [(servora.conf.v1.field) = {required: true}];
+  // 是否开启服务健康检查（默认 true）
+  optional bool health_check = 3 [(servora.conf.v1.field) = {default: "true"}];
+  // 注册实例附加标签列表
+  repeated string tags = 4;
+}

@@ -7,10 +7,11 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	validate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
-	confv1 "github.com/Servora-Kit/servora/api/gen/go/servora/conf/v1"
+	confv1 "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	"github.com/Servora-Kit/servora/cmd/internal/protoreach"
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
@@ -132,6 +133,21 @@ func flatten(messages []*protogen.Message) []*protogen.Message {
 func section(md protoreflect.MessageDescriptor) bool {
 	opts := md.Options()
 	return opts != nil && proto.HasExtension(opts, confv1.E_Section) && proto.GetExtension(opts, confv1.E_Section).(bool)
+}
+
+func checkMessage(md protoreflect.MessageDescriptor) error {
+	opts := md.Options()
+	if opts == nil || !proto.HasExtension(opts, confv1.E_SectionKey) {
+		return nil
+	}
+	if !section(md) {
+		return fmt.Errorf("%s: section_key requires section = true", md.FullName())
+	}
+	key, _ := proto.GetExtension(opts, confv1.E_SectionKey).(string)
+	if strings.TrimSpace(key) == "" || key != strings.TrimSpace(key) {
+		return fmt.Errorf("%s: section_key must be non-empty without surrounding whitespace", md.FullName())
+	}
+	return nil
 }
 
 func confField(fd protoreflect.FieldDescriptor) *confv1.FieldRule {
@@ -290,6 +306,9 @@ func (e *nilCheckEmitter) emitOne(g *protogen.GeneratedFile, m *protogen.Message
 
 func emitApply(g *protogen.GeneratedFile, m *protogen.Message, graph map[protoreflect.FullName]bool, checks *nilCheckEmitter) error {
 	md := m.Desc
+	if err := checkMessage(md); err != nil {
+		return err
+	}
 	for _, f := range m.Fields {
 		if err := checkField(f); err != nil {
 			return err

@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	corsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/cors/v1"
+	corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
 )
 

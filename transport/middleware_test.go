@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	"github.com/Servora-Kit/servora/obs/metrics"
 	"github.com/Servora-Kit/servora/transport"
 	"github.com/go-kratos/kratos/v3/middleware"
@@ -54,7 +54,7 @@ func testMetrics() *metrics.Metrics {
 }
 
 func TestServerMiddleware_OrderAndToggles(t *testing.T) {
-	obs := &corev1.Observability{Trace: &corev1.Trace{Enable: true}}
+	obs := &obsv1.Observability{Trace: &obsv1.Trace{Enable: true}}
 	mtc := testMetrics()
 
 	var order []string
@@ -91,7 +91,7 @@ func TestServerMiddleware_OrderAndToggles(t *testing.T) {
 }
 
 func TestClientMiddleware_OrderAndToggles(t *testing.T) {
-	obs := &corev1.Observability{Trace: &corev1.Trace{Enable: true}}
+	obs := &obsv1.Observability{Trace: &obsv1.Trace{Enable: true}}
 	mtc := testMetrics()
 
 	var called bool

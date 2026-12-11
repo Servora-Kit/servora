@@ -13,8 +13,9 @@ import (
 	"sync"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -103,14 +104,12 @@ func TestOtelHandler_NoSpan_NoTrace(t *testing.T) {
 func TestStdoutHandler_InjectsTraceAndSpanID(t *testing.T) {
 	var buf bytes.Buffer
 	l, closer, err := New(
-		&corev1.Bootstrap{
-			App: &corev1.App{Name: "iam.service", Env: "dev"},
-			Obs: &corev1.Observability{Log: &corev1.Log{
-				Backends: []*corev1.Log_LogBackend{{
-					Backend: &corev1.Log_LogBackend_Stdout{Stdout: &corev1.Log_StdoutBackend{}},
-				}},
+		&obsv1.Observability{Log: &obsv1.Log{
+			Backends: []*obsv1.Log_LogBackend{{
+				Backend: &obsv1.Log_LogBackend_Stdout{Stdout: &obsv1.Log_StdoutBackend{}},
 			}},
-		},
+		}},
+		&bootstrapv1.App{Name: "iam.service", Env: "dev"},
 		WithLogHandlerFunc(func(_ io.Writer, lvl slog.Level) slog.Handler {
 			return slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: lvl})
 		}),
@@ -192,26 +191,26 @@ func TestNew_OtelHTTPBackendInheritsSharedOtlpAndMergesHeaders(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	l, closer, err := New(&corev1.Bootstrap{
-		App: &corev1.App{Name: "iam.service", Version: "v1.2.3", Env: "dev"},
-		Obs: &corev1.Observability{
-			Otlp: &corev1.Otlp{
+	l, closer, err := New(
+		&obsv1.Observability{
+			Otlp: &obsv1.Otlp{
 				Endpoint: srv.URL + "/api/default/v1/logs",
-				Protocol: corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
+				Protocol: obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
 				Headers:  map[string]string{"Authorization": "Basic dGVzdDp0ZXN0"},
 			},
-			Log: &corev1.Log{
-				Level: corev1.Log_LOG_LEVEL_INFO,
-				Backends: []*corev1.Log_LogBackend{{
-					Backend: &corev1.Log_LogBackend_Otel{Otel: &corev1.Log_OtelBackend{
-						Otlp: &corev1.Otlp{
+			Log: &obsv1.Log{
+				Level: obsv1.Log_LOG_LEVEL_INFO,
+				Backends: []*obsv1.Log_LogBackend{{
+					Backend: &obsv1.Log_LogBackend_Otel{Otel: &obsv1.Log_OtelBackend{
+						Otlp: &obsv1.Otlp{
 							Headers: map[string]string{"stream-name": "iam-logs"},
 						},
 					}},
 				}},
 			},
 		},
-	})
+		&bootstrapv1.App{Name: "iam.service", Version: "v1.2.3", Env: "dev"},
+	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -280,10 +279,9 @@ func TestNew_OtelGRPCBackendInheritsSharedOtlp(t *testing.T) {
 	go func() { _ = gs.Serve(lis) }()
 	t.Cleanup(gs.Stop)
 
-	l, closer, err := New(&corev1.Bootstrap{
-		App: &corev1.App{Name: "audit.service", Version: "v0.1.0", Env: "test"},
-		Obs: &corev1.Observability{
-			Otlp: &corev1.Otlp{
+	l, closer, err := New(
+		&obsv1.Observability{
+			Otlp: &obsv1.Otlp{
 				Endpoint: lis.Addr().String(),
 				Insecure: true,
 				Headers: map[string]string{
@@ -291,14 +289,15 @@ func TestNew_OtelGRPCBackendInheritsSharedOtlp(t *testing.T) {
 					"organization":  "default",
 				},
 			},
-			Log: &corev1.Log{
-				Level: corev1.Log_LOG_LEVEL_INFO,
-				Backends: []*corev1.Log_LogBackend{{
-					Backend: &corev1.Log_LogBackend_Otel{Otel: &corev1.Log_OtelBackend{}},
+			Log: &obsv1.Log{
+				Level: obsv1.Log_LOG_LEVEL_INFO,
+				Backends: []*obsv1.Log_LogBackend{{
+					Backend: &obsv1.Log_LogBackend_Otel{Otel: &obsv1.Log_OtelBackend{}},
 				}},
 			},
 		},
-	})
+		&bootstrapv1.App{Name: "audit.service", Version: "v0.1.0", Env: "test"},
+	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
@@ -321,13 +320,12 @@ func TestNew_OtelGRPCBackendInheritsSharedOtlp(t *testing.T) {
 
 func TestNew_InvalidOtelBackendRejectedBeforeOpeningFileBackend(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "app.log")
-	_, closer, err := New(&corev1.Bootstrap{
-		App: &corev1.App{Name: "svc", Env: "dev"},
-		Obs: &corev1.Observability{Log: &corev1.Log{
-			Backends: []*corev1.Log_LogBackend{
-				{Backend: &corev1.Log_LogBackend_File{File: &corev1.Log_FileBackend{Path: proto.String(logPath)}}},
-				{Backend: &corev1.Log_LogBackend_Otel{Otel: &corev1.Log_OtelBackend{
-					Otlp: &corev1.Otlp{
+	_, closer, err := New(
+		&obsv1.Observability{Log: &obsv1.Log{
+			Backends: []*obsv1.Log_LogBackend{
+				{Backend: &obsv1.Log_LogBackend_File{File: &obsv1.Log_FileBackend{Path: proto.String(logPath)}}},
+				{Backend: &obsv1.Log_LogBackend_Otel{Otel: &obsv1.Log_OtelBackend{
+					Otlp: &obsv1.Otlp{
 						Endpoint: "otel:4317",
 						Insecure: true,
 						Tls:      &tlspb.TLS{Enable: true},
@@ -335,7 +333,8 @@ func TestNew_InvalidOtelBackendRejectedBeforeOpeningFileBackend(t *testing.T) {
 				}}},
 			},
 		}},
-	})
+		&bootstrapv1.App{Name: "svc", Env: "dev"},
+	)
 	if err == nil || closer != nil {
 		t.Fatalf("expected error on conflicting otel TLS config, got closer=%t err=%v", closer != nil, err)
 	}

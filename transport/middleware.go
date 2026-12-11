@@ -4,7 +4,7 @@ package transport
 import (
 	"log/slog"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	"github.com/Servora-Kit/servora/obs/metrics"
 	obstracing "github.com/Servora-Kit/servora/obs/tracing"
 	"github.com/go-kratos/kratos/contrib/middleware/validate/v3"
@@ -20,7 +20,7 @@ import (
 // ServerMiddleware 组装标准服务端中间件链，并在固定前缀之后追加 extra 中间件。
 // 固定顺序：Recovery -> [Tracing] -> Logging -> [RateLimit] -> ProtoValidate -> [Metrics] -> extra...
 func ServerMiddleware(
-	obs *corev1.Observability,
+	obs *obsv1.Observability,
 	m *metrics.Metrics,
 	l *slog.Logger,
 	rateLimit bool,
@@ -53,7 +53,7 @@ func ServerMiddleware(
 // ClientMiddleware 组装标准客户端中间件链，并在固定前缀之后追加 extra 中间件。
 // 固定顺序：Recovery -> [Tracing] -> Logging -> [CircuitBreaker] -> [Metrics] -> extra...
 func ClientMiddleware(
-	obs *corev1.Observability,
+	obs *obsv1.Observability,
 	m *metrics.Metrics,
 	l *slog.Logger,
 	circuitBreaker bool,

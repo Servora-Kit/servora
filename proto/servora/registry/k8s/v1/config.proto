@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package servora.registry.k8s.v1;
+
+import "servora/infra/k8s/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/registry/k8s/v1;k8sregv1";
+
+// Registry 定义 Kubernetes 服务注册与发现配置（对应 registry.k8s 配置段）。
+message Registry {
+  // 是否启用 Kubernetes 服务注册与发现
+  bool enable = 1;
+  // 可选 Kubernetes 客户端连接配置；留空时使用集群内默认凭据与当前命名空间
+  servora.infra.k8s.v1.Kubernetes client = 2;
+}

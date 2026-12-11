@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
 	"github.com/go-kratos/kratos/v3/middleware"
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
 	"google.golang.org/protobuf/proto"
@@ -31,8 +31,8 @@ func TestStreamContext_SSEDisconnectAndTimeoutImmunity(t *testing.T) {
 	}
 
 	srv := mustServer(t,
-		WithConfig(&corev1.Server_HTTP{
-			Listen: &corev1.Server_Listen{
+		WithConfig(&serverv1.Server_HTTP{
+			Listen: &serverv1.Server_Listen{
 				Addr:    proto.String("127.0.0.1:0"),
 				Timeout: durationpb.New(50 * time.Millisecond),
 			},

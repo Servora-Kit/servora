@@ -20,7 +20,7 @@ import (
 	"strconv"
 	"strings"
 
-	apidocsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/apidocs/v1"
+	apidocsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/apidocs/v1"
 	"google.golang.org/protobuf/proto"
 )
 

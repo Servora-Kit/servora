@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package servora.obs.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/security/tls/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/obs/v1;obsv1";
+
+// Observability 定义日志、链路追踪与指标可观测性配置（对应顶层 obs 配置段）。
+message Observability {
+  option (servora.conf.v1.section) = true;
+  option (servora.conf.v1.section_key) = "obs";
+
+  // 公共默认 OTLP 连接；各信号开启 OTLP 且未显式覆盖时自动继承。
+  Otlp otlp = 1;
+  // 日志输出配置
+  Log log = 2;
+  // 链路追踪配置
+  Trace trace = 3;
+  // 指标采集与导出配置
+  Metrics metrics = 4;
+}
+
+// OtlpProtocol 定义 OTLP 导出传输协议。
+enum OtlpProtocol {
+  OTLP_PROTOCOL_UNSPECIFIED = 0;
+  OTLP_PROTOCOL_GRPC = 1;
+  OTLP_PROTOCOL_HTTP_PROTOBUF = 2;
+}
+
+// Otlp 定义统一 OTLP 导出连接配置（复用于 Logs / Traces / Metrics）。
+message Otlp {
+  // OTLP 接收端地址（host:port 或 http(s):// URL）
+  string endpoint = 1;
+  // 导出传输协议（默认 gRPC）
+  OtlpProtocol protocol = 2;
+  // 是否使用明文非加密传输
+  bool insecure = 3;
+  // 客户端 TLS 配置（与 insecure 互斥）
+  servora.security.tls.v1.TLS tls = 4;
+  // 附加导出请求头
+  map<string, string> headers = 5;
+  // 导出请求超时时间
+  google.protobuf.Duration timeout = 6 [(buf.validate.field).duration = {
+    gt: {seconds: 0}
+  }];
+}
+
+// Trace 定义链路追踪配置。
+message Trace {
+  // 是否启用链路追踪导出
+  bool enable = 1;
+  // 采样率（0.0 ~ 1.0；未设置时 dev/local/test 默认 1.0，其他环境默认 0.1）
+  optional double sampling_ratio = 2 [(buf.validate.field).double = {
+    gte: 0
+    lte: 1
+  }];
+  // 可选覆盖顶层 obs.otlp 连接配置
+  Otlp otlp = 3;
+}
+
+// Metrics 定义指标配置（Prometheus Pull 与 OTLP Push 可独立开关或共存）。
+message Metrics {
+  // Prometheus 拉取导出配置
+  message Prometheus {
+    // 是否启用 Prometheus /metrics 采集器
+    bool enable = 1;
+  }
+
+  // OTLP 推送导出配置
+  message OtlpExport {
+    // 是否启用 OTLP 指标定期推送
+    bool enable = 1;
+    // 可选覆盖顶层 obs.otlp 连接配置
+    Otlp otlp = 2;
+    // 周期导出间隔
+    google.protobuf.Duration export_interval = 3 [(buf.validate.field).duration = {
+      gt: {seconds: 0}
+    }];
+    // 是否关闭 Go 运行时指标自动采集
+    bool disable_runtime_metrics = 4;
+  }
+
+  Prometheus prometheus = 1;
+  OtlpExport otlp = 2;
+}
+
+// Log 定义日志级别与多后端输出配置。
+message Log {
+  // 最低输出日志级别（默认 INFO）
+  LogLevel level = 1;
+  // 日志输出后端列表（留空默认输出至标准输出）
+  repeated LogBackend backends = 2;
+
+  // 单个日志输出后端配置
+  message LogBackend {
+    oneof backend {
+      StdoutBackend stdout = 1;
+      FileBackend file = 2;
+      OtelBackend otel = 3;
+      NoopBackend noop = 4;
+    }
+  }
+
+  // 标准输出日志后端
+  message StdoutBackend {
+    LogFormat format = 1;
+  }
+
+  // 本地滚动文件日志后端
+  message FileBackend {
+    // 日志文件路径
+    optional string path = 1 [
+      (servora.conf.v1.field) = {required: true},
+      (buf.validate.field).string.min_len = 1
+    ];
+    // 单文件最大体积（单位 MB，默认 100）
+    optional int32 max_size = 2 [(servora.conf.v1.field) = {default: "100"}];
+    // 保留的历史归档文件最大数量
+    int32 max_backups = 3;
+    // 历史日志文件最大保留天数
+    int32 max_age = 4;
+    // 是否使用 gzip 压缩归档日志
+    bool compress = 5;
+    // 输出格式（默认 JSON）
+    LogFormat format = 6;
+  }
+
+  // OpenTelemetry 日志导出后端
+  message OtelBackend {
+    // 可选覆盖顶层 obs.otlp；留空时直接继承 obs.otlp。
+    Otlp otlp = 1;
+  }
+
+  // 空操作丢弃日志后端
+  message NoopBackend {}
+
+  // 日志级别枚举
+  enum LogLevel {
+    LOG_LEVEL_UNSPECIFIED = 0;
+    LOG_LEVEL_DEBUG = 1;
+    LOG_LEVEL_INFO = 2;
+    LOG_LEVEL_WARN = 3;
+    LOG_LEVEL_ERROR = 4;
+  }
+
+  // 日志编码格式枚举
+  enum LogFormat {
+    LOG_FORMAT_UNSPECIFIED = 0;
+    LOG_FORMAT_JSON = 1;
+    LOG_FORMAT_TEXT = 2;
+  }
+}

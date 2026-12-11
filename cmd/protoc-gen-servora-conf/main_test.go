@@ -8,9 +8,10 @@ import (
 	"testing"
 
 	validate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
-	confv1 "github.com/Servora-Kit/servora/api/gen/go/servora/conf/v1"
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	confv1 "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	tlsv1 "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
 	"github.com/Servora-Kit/servora/cmd/internal/plugintest"
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
@@ -68,7 +69,7 @@ func configurationFixture() *descriptorpb.FileDescriptorProto {
 			optional(confRule(fixtureField("label", 7, descriptorpb.FieldDescriptorProto_TYPE_STRING, ""), proto.String(""), false), 3),
 			confRule(fixtureField("span", 8, descriptorpb.FieldDescriptorProto_TYPE_MESSAGE, ".google.protobuf.Duration"), proto.String("5s"), false),
 			{Name: proto.String("tags"), Number: proto.Int32(9), Label: descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum(), Options: &descriptorpb.FieldOptions{}},
-			fixtureField("external", 10, descriptorpb.FieldDescriptorProto_TYPE_MESSAGE, ".servora.core.v1.Server.Listen"),
+			fixtureField("external", 10, descriptorpb.FieldDescriptorProto_TYPE_MESSAGE, ".servora.transport.server.v1.Server.Listen"),
 			{Name: proto.String("labels"), Number: proto.Int32(11), Label: descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(), TypeName: proto.String(".fixture.ConfigRoot.LabelsEntry"), Options: &descriptorpb.FieldOptions{}},
 			fixtureField("external_tls", 12, descriptorpb.FieldDescriptorProto_TYPE_MESSAGE, ".servora.security.tls.v1.TLS"),
 		},
@@ -97,7 +98,7 @@ func configurationFixture() *descriptorpb.FileDescriptorProto {
 	return &descriptorpb.FileDescriptorProto{
 		Name: proto.String("fixture.proto"), Package: proto.String("fixture"), Syntax: proto.String("proto3"),
 		Options:     &descriptorpb.FileOptions{GoPackage: proto.String("example.com/fixture;fixture")},
-		Dependency:  []string{"servora/conf/v1/annotations.proto", "servora/core/v1/bootstrap.proto", "servora/security/tls/v1/config.proto", "buf/validate/validate.proto", "google/protobuf/duration.proto"},
+		Dependency:  []string{"servora/conf/v1/annotations.proto", "servora/transport/server/v1/config.proto", "servora/obs/v1/observability.proto", "servora/security/tls/v1/config.proto", "buf/validate/validate.proto", "google/protobuf/duration.proto"},
 		MessageType: []*descriptorpb.DescriptorProto{child, root, business, requiredParent, recursive},
 		Service:     []*descriptorpb.ServiceDescriptorProto{{Name: proto.String("BusinessService"), Method: []*descriptorpb.MethodDescriptorProto{{Name: proto.String("Execute"), InputType: proto.String(".fixture.BusinessRequest"), OutputType: proto.String(".fixture.BusinessRequest")}}}},
 	}
@@ -106,7 +107,7 @@ func configurationFixture() *descriptorpb.FileDescriptorProto {
 func requestFor(f *descriptorpb.FileDescriptorProto) *pluginpb.CodeGeneratorRequest {
 	return &pluginpb.CodeGeneratorRequest{
 		FileToGenerate: []string{f.GetName()}, Parameter: proto.String("paths=source_relative"),
-		ProtoFile: append(plugintest.DescriptorClosure(confv1.File_servora_conf_v1_annotations_proto, corev1.File_servora_core_v1_bootstrap_proto, tlsv1.File_servora_security_tls_v1_config_proto, validate.File_buf_validate_validate_proto, durationpb.File_google_protobuf_duration_proto), f),
+		ProtoFile: append(plugintest.DescriptorClosure(confv1.File_servora_conf_v1_annotations_proto, serverv1.File_servora_transport_server_v1_config_proto, obsv1.File_servora_obs_v1_observability_proto, tlsv1.File_servora_security_tls_v1_config_proto, validate.File_buf_validate_validate_proto, durationpb.File_google_protobuf_duration_proto), f),
 	}
 }
 
@@ -157,8 +158,9 @@ import (
  "testing"
  protovalidate "buf.build/go/protovalidate"
  "google.golang.org/protobuf/proto"
- corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
- tlsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+ obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+ tlsv1 "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
+ serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
  "google.golang.org/protobuf/types/known/durationpb"
 )
 func value[T any](v T) *T { return &v }
@@ -184,7 +186,7 @@ func TestApplyContract(t *testing.T) {
  p = base(); p.Entries = map[string]*Child{"a": nil}; fails(t, p.Apply(), "entries[\"a\"]: nil")
  p = base(); p.Selection = &ConfigRoot_Selected{}; fails(t, p.Apply(), "selected: nil")
  p = base(); p.Selection = &ConfigRoot_Selected{Selected: &Child{}}; fails(t, p.Apply(), "selected: name")
- p = base(); p.External = &corev1.Server_Listen{}; fails(t, p.Apply(), "external: addr")
+ p = base(); p.External = &serverv1.Server_Listen{}; fails(t, p.Apply(), "external: addr")
  p = base(); p.ExternalTls = &tlsv1.TLS{}; if err := p.Apply(); err != nil { t.Fatalf("unannotated imported TLS: %v", err) }
  r := &RequiredContainer{}; fails(t, r.Apply(), "child is required")
  r.Child = &Child{}; fails(t, r.Apply(), "child: name")
@@ -196,10 +198,10 @@ func TestApplyContract(t *testing.T) {
  if err := node.Apply(); err == nil || !strings.HasPrefix(err.Error(), "children[0]:") { t.Fatalf("same-type collection item was not validated: %v", err) }
  node.Children[0].Name = "valid"
  if err := node.Apply(); err != nil { t.Fatalf("valid recursive config: %v", err) }
- b := &corev1.Bootstrap{Obs: &corev1.Observability{Log: &corev1.Log{Backends: []*corev1.Log_LogBackend{{Backend: &corev1.Log_LogBackend_File{File: &corev1.Log_FileBackend{}}}}}}}
- fails(t, b.Apply(), "obs: log: backends[0]: file: path")
- trace := &corev1.Bootstrap{Obs: &corev1.Observability{Trace: &corev1.Trace{SamplingRatio: value(1.1)}}}
- fails(t, trace.Apply(), "obs: trace:")
+ obsCfg := &obsv1.Observability{Log: &obsv1.Log{Backends: []*obsv1.Log_LogBackend{{Backend: &obsv1.Log_LogBackend_File{File: &obsv1.Log_FileBackend{}}}}}}
+ fails(t, obsCfg.Apply(), "log: backends[0]: file: path")
+ trace := &obsv1.Observability{Trace: &obsv1.Trace{SamplingRatio: value(1.1)}}
+ fails(t, trace.Apply(), "trace:")
  p = base(); p.Tags = nil; fails(t, p.Apply(), "tags")
  if _, ok := any(&BusinessRequest{}).(interface{ Apply() error }); ok { t.Fatal("RPC request unexpectedly has configuration Apply") }
 }
@@ -433,6 +435,13 @@ func TestInvalidConfigurationDeclarations(t *testing.T) {
 			field := f.MessageType[1].Field[8]
 			proto.SetExtension(field.Options, validate.E_Field, &validate.FieldRules{Type: &validate.FieldRules_Repeated{Repeated: &validate.RepeatedRules{Items: &validate.FieldRules{Ignore: validate.Ignore_IGNORE_ALWAYS.Enum()}}}})
 		}, "fixture.ConfigRoot.tags"},
+		{"section_key without section", func(f *descriptorpb.FileDescriptorProto) {
+			f.MessageType[0].Options = &descriptorpb.MessageOptions{}
+			proto.SetExtension(f.MessageType[0].Options, confv1.E_SectionKey, "custom")
+		}, "fixture.Child: section_key requires section = true"},
+		{"blank section_key", func(f *descriptorpb.FileDescriptorProto) {
+			proto.SetExtension(f.MessageType[1].Options, confv1.E_SectionKey, "  ")
+		}, "fixture.ConfigRoot: section_key must be non-empty"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

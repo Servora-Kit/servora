@@ -5,7 +5,7 @@ import (
 
 	pgs "github.com/lyft/protoc-gen-star/v2"
 
-	redact "github.com/Servora-Kit/servora/api/gen/go/servora/redact/v3"
+	redact "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 )
 
 // Process processes the file and adds its generated code into Module.Artifacts

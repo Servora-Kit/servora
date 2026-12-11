@@ -1,40 +1,40 @@
 version: v2
 
-# 不在此处启用 clean，避免每次 just gen 都重写整个 api/gen/go。
+# 不在此处启用 clean，避免每次 just gen 都重写整个 api/go。
 # 日常增量生成使用 `just gen`；当删除/重命名 proto 或移除 plugin 时，
 # 使用 `just gen-fresh` 显式触发 clean + regenerate。
 
 plugins:
   # generate go struct code
   - local: ["go", "tool", "protoc-gen-go"]
-    out: api/gen/go
+    out: api/go
     opt: paths=source_relative
 
   # generate grpc service code
   - local: ["go", "tool", "protoc-gen-go-grpc"]
-    out: api/gen/go
+    out: api/go
     opt: paths=source_relative
 
   # generate kratos http service code
   - local: ["go", "tool", "protoc-gen-go-http"]
-    out: api/gen/go
+    out: api/go
     opt: paths=source_relative
 
   # generate kratos errors code
   - local: ["go", "tool", "protoc-gen-go-errors"]
-    out: api/gen/go
+    out: api/go
     opt: paths=source_relative
 
   # generate message validator code
   - local: ["go", "tool", "protoc-gen-validate"]
-    out: api/gen/go
+    out: api/go
     opt:
       - paths=source_relative
       - lang=go
 
   # generate redact code (field-level log redaction)
   - local: ["go", "tool", "protoc-gen-redact"]
-    out: api/gen/go
+    out: api/go
     opt:
       - paths=source_relative
       - lang=go
@@ -42,5 +42,5 @@ plugins:
   # ==================== Servora custom plugins ====================
   # 根据 Proto 注解生成唯一的 Apply 配置处理方法
   - local: ["go", "tool", "protoc-gen-servora-conf"]
-    out: api/gen/go
+    out: api/go
     opt: paths=source_relative

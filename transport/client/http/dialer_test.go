@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
+	clientv1 "github.com/Servora-Kit/servora/api/go/servora/transport/client/v1"
 	clhttp "github.com/Servora-Kit/servora/transport/client/http"
 )
 
@@ -20,11 +20,11 @@ func TestDialer_ReusesSharedClientAndClosesIdempotently(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	dialer, cleanup, err := clhttp.NewDialer(
-		clhttp.WithConfig(&corev1.Data_Client{
-			Services: []*corev1.Data_Client_Service{
+		clhttp.WithConfig(&clientv1.Client{
+			Services: []*clientv1.Client_Service{
 				{
 					Name: "worker.service",
-					Endpoints: []*corev1.Data_Client_Endpoint{
+					Endpoints: []*clientv1.Client_Endpoint{
 						{Protocol: "http", Endpoint: srv.URL},
 					},
 				},
@@ -75,17 +75,17 @@ func TestDialer_ReusesSharedClientAndClosesIdempotently(t *testing.T) {
 }
 
 func TestDialer_ValidationAndTLSError(t *testing.T) {
-	if _, _, err := clhttp.NewDialer(clhttp.WithConfig(&corev1.Data_Client{
-		Services: []*corev1.Data_Client_Service{{Name: " "}},
+	if _, _, err := clhttp.NewDialer(clhttp.WithConfig(&clientv1.Client{
+		Services: []*clientv1.Client_Service{{Name: " "}},
 	})); err == nil {
 		t.Fatal("expected invalid config error")
 	}
 
-	dialer, cleanup, err := clhttp.NewDialer(clhttp.WithConfig(&corev1.Data_Client{
-		Services: []*corev1.Data_Client_Service{
+	dialer, cleanup, err := clhttp.NewDialer(clhttp.WithConfig(&clientv1.Client{
+		Services: []*clientv1.Client_Service{
 			{
 				Name: "bad-tls",
-				Endpoints: []*corev1.Data_Client_Endpoint{
+				Endpoints: []*clientv1.Client_Endpoint{
 					{
 						Protocol: "http",
 						Endpoint: "https://127.0.0.1:18443",

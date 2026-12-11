@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package servora.config.nacos.v1;
+
+import "buf/validate/validate.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/infra/nacos/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/config/nacos/v1;nacoscfgv1";
+
+// Source 定义基于 Nacos v2 SDK 的远端配置源配置（对应 source.nacos 配置段）。
+message Source {
+  // 是否启用该远端配置源（默认 true）
+  optional bool enable = 1 [(servora.conf.v1.field) = {default: "true"}];
+  // Nacos 客户端连接配置
+  servora.infra.nacos.v1.Nacos client = 2 [(servora.conf.v1.field) = {required: true}];
+  // 配置分组名称（默认 DEFAULT_GROUP）
+  optional string group = 3 [
+    (servora.conf.v1.field) = {default: "DEFAULT_GROUP"},
+    (buf.validate.field).string.min_len = 1
+  ];
+  // 配置集 Data ID（默认 config.yaml）
+  optional string data_id = 4 [
+    (servora.conf.v1.field) = {default: "config.yaml"},
+    (buf.validate.field).string.min_len = 1
+  ];
+  // 显式指定内容编码格式（如 yaml、json；留空时从 data_id 扩展名推导，无扩展名默认 yaml）
+  string format = 5;
+}

@@ -4,7 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	"github.com/Servora-Kit/servora/obs/internal/otelutil"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
@@ -15,7 +16,7 @@ import (
 
 const otelScopeName = "github.com/Servora-Kit/servora/obs/logger"
 
-func buildOtelHandler(transport otelutil.Transport, app *corev1.App, lvl slog.Level) (slog.Handler, func(context.Context) error, error) {
+func buildOtelHandler(transport otelutil.Transport, app *bootstrapv1.App, lvl slog.Level) (slog.Handler, func(context.Context) error, error) {
 	exp, err := newOtelExporter(context.Background(), transport)
 	if err != nil {
 		return nil, nil, err
@@ -40,7 +41,7 @@ func buildOtelHandler(transport otelutil.Transport, app *corev1.App, lvl slog.Le
 
 func newOtelExporter(ctx context.Context, transport otelutil.Transport) (sdklog.Exporter, error) {
 	switch transport.Protocol {
-	case corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF:
+	case obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF:
 		opts := otelutil.BuildHTTPOptions(transport, otelutil.HTTPBuilders[otlploghttp.Option]{
 			Endpoint:    otlploghttp.WithEndpoint,
 			EndpointURL: otlploghttp.WithEndpointURL,

@@ -3,9 +3,9 @@ version: v2
 clean: true
 
 inputs:
-  - directory: api/protos
+  - directory: proto
     paths:
-      - api/protos/servora
+      - proto/servora
 
 plugins:
   - local: ["go", "tool", "protoc-gen-typescript-http"]

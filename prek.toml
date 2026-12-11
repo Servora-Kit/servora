@@ -2,12 +2,12 @@ default_install_hook_types = ["pre-commit", "pre-push", "commit-msg"]
 default_stages = ["pre-commit"]
 
 exclude = { glob = [
-  "api/gen/**",
+  "api/go/**",
   "web/packages/proto-utils/src/gen/**",
   "web/packages/proto-utils/dist/**",
   "**/pnpm-lock.yaml",
   "**/node_modules/**",
-  "coverage.out",
+  "**/coverage.out",
   # Agent 与代码索引工具自行维护的目录，不纳入仓库格式钩子。
   ".agent/**",
   ".agents/**",
@@ -93,6 +93,26 @@ entry = '''bash -c 'args=(); for f in "$@"; do args+=("${f#web/}"); done; pnpm -
 language = "system"
 files = '^web/.*\.(ts|mts|mjs|js|json)$'
 stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "verify-versions"
+name = "just verify-versions"
+entry = "just verify-versions"
+language = "system"
+env = { GOWORK = "off" }
+pass_filenames = false
+always_run = true
+stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "go-build-nocgo"
+name = "just build (CGO_ENABLED=0)"
+entry = "just build"
+language = "system"
+env = { CGO_ENABLED = "0", GOWORK = "off" }
+pass_filenames = false
+always_run = true
+stages = ["pre-push"]
 
 [[repos.hooks]]
 id = "lint-go"

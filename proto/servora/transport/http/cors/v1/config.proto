@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package servora.transport.http.cors.v1;
+
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1;corsv1";
+
+// CORS 定义 HTTP 跨域资源共享中间件配置（对应顶层 cors 配置段）。
+message CORS {
+  option (servora.conf.v1.section) = true;
+
+  // 是否启用跨域处理
+  bool enable = 1;
+  // 允许的跨域请求来源列表（留空使用中间件默认策略）
+  repeated string allowed_origins = 2;
+  // 允许的 HTTP 方法列表（留空使用中间件默认策略）
+  repeated string allowed_methods = 3;
+  // 允许的请求头列表（留空使用中间件默认策略）
+  repeated string allowed_headers = 4;
+  // 允许向浏览器暴露的响应头列表
+  repeated string exposed_headers = 5;
+  // 是否允许携带 Cookie / Authorization 凭据
+  bool allow_credentials = 6;
+  // 预检请求缓存有效时长（默认 24h）
+  google.protobuf.Duration max_age = 7 [(servora.conf.v1.field) = {default: "24h"}];
+}

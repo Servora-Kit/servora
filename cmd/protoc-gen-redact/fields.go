@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	redact "github.com/Servora-Kit/servora/api/gen/go/servora/redact/v3"
+	redact "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	pgs "github.com/lyft/protoc-gen-star/v2"
 )
 

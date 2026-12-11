@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package servora.transport.server.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/security/tls/v1/config.proto";
+import "servora/transport/http/apidocs/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1;serverv1";
+
+// Server 定义通信服务端监听与暴露配置（对应顶层 server 配置段）。
+message Server {
+  option (servora.conf.v1.section) = true;
+
+  // Listen 定义面向 net.Listen 的网络监听参数。
+  message Listen {
+    // 监听网络协议（默认 tcp）
+    optional string network = 1 [(servora.conf.v1.field) = {default: "tcp"}];
+    // 监听绑定地址（如 0.0.0.0:20000）
+    optional string addr = 2 [
+      (servora.conf.v1.field) = {required: true},
+      (buf.validate.field).string.min_len = 1
+    ];
+    // 单次请求处理超时时间
+    google.protobuf.Duration timeout = 3;
+  }
+
+  // Advertise 定义向服务注册中心对外公布的端点覆盖配置。
+  message Advertise {
+    // 完整注册端点 URL（如 grpcs://example.internal:8443）
+    string endpoint = 1;
+    // 仅覆盖注册主机名，端口与安全标记继承当前监听器
+    string host = 2;
+  }
+
+  // HTTP 服务端配置
+  message HTTP {
+    Listen listen = 1;
+    servora.security.tls.v1.TLS tls = 2;
+    Advertise advertise = 3;
+    servora.transport.http.apidocs.v1.APIDocs api_docs = 4;
+  }
+
+  // gRPC 服务端配置
+  message GRPC {
+    Listen listen = 1;
+    servora.security.tls.v1.TLS tls = 2;
+    Advertise advertise = 3;
+  }
+
+  HTTP http = 1;
+  GRPC grpc = 2;
+}

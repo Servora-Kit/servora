@@ -9,8 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 	"go.opentelemetry.io/otel"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	"google.golang.org/grpc"
@@ -43,14 +44,14 @@ func TestEnabledAndNoop(t *testing.T) {
 	if Enabled(nil) {
 		t.Fatal("Enabled(nil) = true, want false")
 	}
-	if Enabled(&corev1.Observability{Otlp: &corev1.Otlp{Endpoint: "localhost:4317", Insecure: true}}) {
+	if Enabled(&obsv1.Observability{Otlp: &obsv1.Otlp{Endpoint: "localhost:4317", Insecure: true}}) {
 		t.Fatal("Enabled without trace.enable = true, want false")
 	}
-	if !Enabled(&corev1.Observability{Trace: &corev1.Trace{Enable: true}}) {
+	if !Enabled(&obsv1.Observability{Trace: &obsv1.Trace{Enable: true}}) {
 		t.Fatal("Enabled with trace.enable = false, want true")
 	}
 
-	closer, err := New(nil, &corev1.App{Name: "noop.service", Env: "dev"})
+	closer, err := New(nil, &bootstrapv1.App{Name: "noop.service", Env: "dev"})
 	if err != nil {
 		t.Fatalf("New(nil) error = %v", err)
 	}
@@ -62,40 +63,40 @@ func TestEnabledAndNoop(t *testing.T) {
 func TestNew_RejectsInvalidConfig(t *testing.T) {
 	cases := []struct {
 		name string
-		obs  *corev1.Observability
+		obs  *obsv1.Observability
 	}{
 		{
 			name: "invalid sampling ratio negative",
-			obs:  &corev1.Observability{Trace: &corev1.Trace{Enable: true, SamplingRatio: proto.Float64(-0.1)}},
+			obs:  &obsv1.Observability{Trace: &obsv1.Trace{Enable: true, SamplingRatio: proto.Float64(-0.1)}},
 		},
 		{
 			name: "invalid sampling ratio above one",
-			obs:  &corev1.Observability{Trace: &corev1.Trace{Enable: true, SamplingRatio: proto.Float64(1.1)}},
+			obs:  &obsv1.Observability{Trace: &obsv1.Trace{Enable: true, SamplingRatio: proto.Float64(1.1)}},
 		},
 		{
 			name: "enabled without endpoint",
-			obs:  &corev1.Observability{Trace: &corev1.Trace{Enable: true}},
+			obs:  &obsv1.Observability{Trace: &obsv1.Trace{Enable: true}},
 		},
 		{
 			name: "conflicting insecure and tls",
-			obs: &corev1.Observability{
-				Trace: &corev1.Trace{
+			obs: &obsv1.Observability{
+				Trace: &obsv1.Trace{
 					Enable: true,
-					Otlp:   &corev1.Otlp{Endpoint: "otel:4317", Insecure: true, Tls: &tlspb.TLS{Enable: true}},
+					Otlp:   &obsv1.Otlp{Endpoint: "otel:4317", Insecure: true, Tls: &tlspb.TLS{Enable: true}},
 				},
 			},
 		},
 		{
 			name: "empty header key",
-			obs: &corev1.Observability{
-				Otlp:  &corev1.Otlp{Endpoint: "otel:4317", Insecure: true, Headers: map[string]string{"": "secret"}},
-				Trace: &corev1.Trace{Enable: true},
+			obs: &obsv1.Observability{
+				Otlp:  &obsv1.Otlp{Endpoint: "otel:4317", Insecure: true, Headers: map[string]string{"": "secret"}},
+				Trace: &obsv1.Trace{Enable: true},
 			},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if closer, err := New(tc.obs, &corev1.App{Name: "svc", Env: "dev"}); err == nil || closer != nil {
+			if closer, err := New(tc.obs, &bootstrapv1.App{Name: "svc", Env: "dev"}); err == nil || closer != nil {
 				t.Fatalf("%s: closer=%t err=%v, want error", tc.name, closer != nil, err)
 			}
 		})
@@ -127,18 +128,18 @@ func TestNew_HTTPExportsInheritingSharedOtlpWithHeadersAndResource(t *testing.T)
 	defer srv.Close()
 
 	closer, err := New(
-		&corev1.Observability{
-			Otlp: &corev1.Otlp{
+		&obsv1.Observability{
+			Otlp: &obsv1.Otlp{
 				Endpoint: srv.URL + "/api/default/v1/traces",
-				Protocol: corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
+				Protocol: obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
 				Headers:  map[string]string{"Authorization": "Basic dGVzdDp0ZXN0"},
 			},
-			Trace: &corev1.Trace{
+			Trace: &obsv1.Trace{
 				Enable:        true,
 				SamplingRatio: proto.Float64(1.0),
 			},
 		},
-		&corev1.App{Name: "iam.service", Version: "v1.0.0", Env: "dev"},
+		&bootstrapv1.App{Name: "iam.service", Version: "v1.0.0", Env: "dev"},
 	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -206,21 +207,21 @@ func TestNew_GRPCExportsWithOverrideHeaders(t *testing.T) {
 	t.Cleanup(gs.Stop)
 
 	closer, err := New(
-		&corev1.Observability{
-			Otlp: &corev1.Otlp{
+		&obsv1.Observability{
+			Otlp: &obsv1.Otlp{
 				Endpoint: lis.Addr().String(),
 				Insecure: true,
 				Headers:  map[string]string{"organization": "default"},
 			},
-			Trace: &corev1.Trace{
+			Trace: &obsv1.Trace{
 				Enable:        true,
 				SamplingRatio: proto.Float64(1.0),
-				Otlp: &corev1.Otlp{
+				Otlp: &obsv1.Otlp{
 					Headers: map[string]string{"Authorization": "Basic Z3JwYzp0ZXN0"},
 				},
 			},
 		},
-		&corev1.App{Name: "grpc.service", Version: "v2.0.0", Env: "test"},
+		&bootstrapv1.App{Name: "grpc.service", Version: "v2.0.0", Env: "test"},
 	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

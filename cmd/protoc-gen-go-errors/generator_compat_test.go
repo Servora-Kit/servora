@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	errorsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/errors/v1"
+	errorsv1 "github.com/Servora-Kit/servora/api/go/servora/errors/v1"
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"

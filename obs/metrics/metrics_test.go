@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	promclient "github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
@@ -22,16 +23,16 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-func promOnlyObs() *corev1.Observability {
-	return &corev1.Observability{
-		Metrics: &corev1.Metrics{
-			Prometheus: &corev1.Metrics_Prometheus{Enable: true},
+func promOnlyObs() *obsv1.Observability {
+	return &obsv1.Observability{
+		Metrics: &obsv1.Metrics{
+			Prometheus: &obsv1.Metrics_Prometheus{Enable: true},
 		},
 	}
 }
 
 func TestNew_Disabled(t *testing.T) {
-	m, cleanup, err := New(nil, &corev1.App{Name: "disabled"})
+	m, cleanup, err := New(nil, &bootstrapv1.App{Name: "disabled"})
 	if err != nil {
 		t.Fatalf("New disabled error = %v", err)
 	}
@@ -51,7 +52,7 @@ func TestNew_HandlerExposesRuntimeAndCustomMetrics(t *testing.T) {
 
 	m, cleanup, err := New(
 		promOnlyObs(),
-		&corev1.App{Name: "metrics-test", Env: "test", Version: "v0.0.0"},
+		&bootstrapv1.App{Name: "metrics-test", Env: "test", Version: "v0.0.0"},
 	)
 	if err != nil {
 		t.Fatalf("New enabled error = %v", err)
@@ -78,7 +79,7 @@ func TestNew_HandlerExposesRuntimeAndCustomMetrics(t *testing.T) {
 func TestNew_HandlerExposesServerAndClientInstruments(t *testing.T) {
 	restoreMeterProvider(t)
 
-	m, cleanup, err := New(promOnlyObs(), &corev1.App{Name: "instrument-test"})
+	m, cleanup, err := New(promOnlyObs(), &bootstrapv1.App{Name: "instrument-test"})
 	if err != nil {
 		t.Fatalf("New enabled error = %v", err)
 	}
@@ -103,7 +104,7 @@ func TestNew_HandlerExposesServerAndClientInstruments(t *testing.T) {
 func TestNew_GlobalMeterProviderExportsThroughHandler(t *testing.T) {
 	restoreMeterProvider(t)
 
-	m, cleanup, err := New(promOnlyObs(), &corev1.App{Name: "global-provider-test"})
+	m, cleanup, err := New(promOnlyObs(), &bootstrapv1.App{Name: "global-provider-test"})
 	if err != nil {
 		t.Fatalf("New enabled error = %v", err)
 	}
@@ -135,7 +136,7 @@ func TestNew_DefaultPrometheusRegistryDoesNotLeak(t *testing.T) {
 	})
 	c.Inc()
 
-	m, cleanup, err := New(promOnlyObs(), &corev1.App{Name: "registry-test"})
+	m, cleanup, err := New(promOnlyObs(), &bootstrapv1.App{Name: "registry-test"})
 	if err != nil {
 		t.Fatalf("New enabled error = %v", err)
 	}
@@ -172,21 +173,21 @@ func TestNew_OTLPHTTPAndPrometheusCoexistWithRuntimeMetrics(t *testing.T) {
 	defer srv.Close()
 
 	m, cleanup, err := New(
-		&corev1.Observability{
-			Otlp: &corev1.Otlp{
+		&obsv1.Observability{
+			Otlp: &obsv1.Otlp{
 				Endpoint: srv.URL + "/api/default/v1/metrics",
-				Protocol: corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
+				Protocol: obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
 				Headers:  map[string]string{"Authorization": "Basic bWV0cmljczp0ZXN0"},
 			},
-			Metrics: &corev1.Metrics{
-				Prometheus: &corev1.Metrics_Prometheus{Enable: true},
-				Otlp: &corev1.Metrics_OtlpExport{
+			Metrics: &obsv1.Metrics{
+				Prometheus: &obsv1.Metrics_Prometheus{Enable: true},
+				Otlp: &obsv1.Metrics_OtlpExport{
 					Enable:         true,
 					ExportInterval: durationpb.New(time.Minute),
 				},
 			},
 		},
-		&corev1.App{Name: "iam.service", Version: "v1.0.0", Env: "dev"},
+		&bootstrapv1.App{Name: "iam.service", Version: "v1.0.0", Env: "dev"},
 	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -270,8 +271,8 @@ func TestNew_OTLPGRPCOnlyHasNilHandlerAndSendsHeaders(t *testing.T) {
 	t.Cleanup(gs.Stop)
 
 	m, cleanup, err := New(
-		&corev1.Observability{
-			Otlp: &corev1.Otlp{
+		&obsv1.Observability{
+			Otlp: &obsv1.Otlp{
 				Endpoint: lis.Addr().String(),
 				Insecure: true,
 				Headers: map[string]string{
@@ -279,14 +280,14 @@ func TestNew_OTLPGRPCOnlyHasNilHandlerAndSendsHeaders(t *testing.T) {
 					"organization":  "default",
 				},
 			},
-			Metrics: &corev1.Metrics{
-				Otlp: &corev1.Metrics_OtlpExport{
+			Metrics: &obsv1.Metrics{
+				Otlp: &obsv1.Metrics_OtlpExport{
 					Enable:                true,
 					DisableRuntimeMetrics: true,
 				},
 			},
 		},
-		&corev1.App{Name: "otlp-only.service", Env: "test"},
+		&bootstrapv1.App{Name: "otlp-only.service", Env: "test"},
 	)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -309,12 +310,12 @@ func TestNew_OTLPGRPCOnlyHasNilHandlerAndSendsHeaders(t *testing.T) {
 
 func TestNew_RejectsInvalidOTLPConfig(t *testing.T) {
 	_, _, err := New(
-		&corev1.Observability{
-			Metrics: &corev1.Metrics{
-				Otlp: &corev1.Metrics_OtlpExport{Enable: true},
+		&obsv1.Observability{
+			Metrics: &obsv1.Metrics{
+				Otlp: &obsv1.Metrics_OtlpExport{Enable: true},
 			},
 		},
-		&corev1.App{Name: "bad-metrics"},
+		&bootstrapv1.App{Name: "bad-metrics"},
 	)
 	if err == nil {
 		t.Fatal("expected error when metrics.otlp enabled without endpoint")
@@ -324,7 +325,7 @@ func TestNew_RejectsInvalidOTLPConfig(t *testing.T) {
 func TestMetrics_CloseIsIdempotent(t *testing.T) {
 	restoreMeterProvider(t)
 
-	m, _, err := New(promOnlyObs(), &corev1.App{Name: "close-test"})
+	m, _, err := New(promOnlyObs(), &bootstrapv1.App{Name: "close-test"})
 	if err != nil {
 		t.Fatalf("New enabled error = %v", err)
 	}

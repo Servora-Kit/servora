@@ -21,6 +21,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
       - name: Verify tag commit passed CI on main
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,10 +52,36 @@ jobs:
             exit 1
           fi
 
+      - name: Verify child module require versions match release tag
+        run: ./scripts/gomod.sh verify-versions "${GITHUB_REF_NAME}"
+
+      - name: Create and push lockstep child module tags
+        run: |
+          tags_to_push=()
+          while IFS= read -r mod; do
+            [[ -z "$mod" || "$mod" == "." ]] && continue
+            sub_tag="${mod}/${GITHUB_REF_NAME}"
+            if git ls-remote --exit-code --tags origin "refs/tags/${sub_tag}" >/dev/null 2>&1; then
+              remote_sha="$(git ls-remote --tags origin "refs/tags/${sub_tag}" | awk '{print $1}')"
+              if [ "$remote_sha" != "$GITHUB_SHA" ]; then
+                echo "Remote tag ${sub_tag} already points to ${remote_sha}, expected ${GITHUB_SHA}." >&2
+                exit 1
+              fi
+              echo "Child module tag already exists at ${GITHUB_SHA}: ${sub_tag}"
+              continue
+            fi
+            git tag -f "$sub_tag" "$GITHUB_SHA"
+            tags_to_push+=("refs/tags/${sub_tag}")
+          done < <(./scripts/gomod.sh list)
+
+          if [ "${#tags_to_push[@]}" -gt 0 ]; then
+            git push origin "${tags_to_push[@]}"
+          fi
+
       - name: Generate changelog
         id: changelog
         run: |
-          PREV_TAG=$(git tag --sort=-v:refname | grep '^v' | sed -n '2p')
+          PREV_TAG=$(git tag --sort=-v:refname | grep '^v[0-9]' | sed -n '2p')
           if [ -z "$PREV_TAG" ]; then
             echo "body=Initial release" >> "$GITHUB_OUTPUT"
           else

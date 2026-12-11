@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package servora.infra.k8s.v1;
+
+import "servora/conf/v1/annotations.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/k8s/v1;k8sv1";
+
+// Kubernetes 定义 Kubernetes 客户端连接配置（对应顶层 kubernetes 配置段）。
+message Kubernetes {
+  option (servora.conf.v1.section) = true;
+
+  // 可选 kubeconfig 文件路径；留空时优先使用集群内 ServiceAccount（InCluster），失败后回退至 KUBECONFIG 环境变量或 ~/.kube/config
+  string kubeconfig = 1;
+  // 可选目标命名空间；留空时自动检测当前 Pod 所在命名空间并回退至 default
+  string namespace = 2;
+}

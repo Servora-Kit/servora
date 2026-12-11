@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 )
 
 func TestBuildServerTLS_DisabledReturnsNil(t *testing.T) {

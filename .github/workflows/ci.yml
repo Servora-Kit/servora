@@ -40,32 +40,39 @@ jobs:
           filters: |
             go:
               - '**/*.go'
-              - 'api/gen/go/**'
+              - '**/go.mod'
+              - '**/go.sum'
+              - 'api/go/**'
+              - 'bootstrap/**'
               - 'cmd/**'
-              - 'contrib/**'
-              - 'core/**'
+              - 'config/**'
+              - 'infra/**'
               - 'obs/**'
+              - 'registry/**'
+              - 'scripts/**'
               - 'security/**'
               - 'transport/**'
+              - 'wire/**'
               - '!**/*.proto'
             proto:
               - '**/*.proto'
-              - 'api/protos/**'
+              - 'proto/**'
               - 'buf.yaml'
               - 'buf.lock'
               - 'buf.*.gen.yaml'
             web:
               - 'web/**'
             gen:
-              - 'api/gen/go/**'
+              - 'api/go/**'
               - 'web/packages/proto-utils/src/gen/**'
             ci:
               - '.github/workflows/ci.yml'
               - 'mise.toml'
               - 'justfile'
               - 'prek.toml'
-              - 'go.mod'
-              - 'go.sum'
+              - 'scripts/**'
+              - '**/go.mod'
+              - '**/go.sum'
               - '.golangci.yml'
               - '.golangci.yaml'
 
@@ -111,6 +118,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: '**/go.sum'
           cache: true
 
       - uses: jdx/mise-action@v5
@@ -119,37 +127,39 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ runner.os }}-${{ hashFiles('mise.toml', 'go.sum', '.golangci.yml', '.golangci.yaml') }}
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('mise.toml', '**/go.sum', '.golangci.yml', '.golangci.yaml') }}
           restore-keys: |
             golangci-lint-${{ runner.os }}-
 
-      - name: Build
-        run: go build ./...
+      - name: Verify lockstep module versions
+        run: just verify-versions
 
-      - name: Lint Go
+      - name: Build all modules (CGO_ENABLED=0)
+        run: just build
+
+      - name: Lint Go across all modules
         run: just lint-go
 
-      - name: Test
+      - name: Test all modules with race detector
         run: just test -coverprofile=coverage.out
 
       - name: Coverage summary
         if: always()
         run: |
-          if [ ! -f coverage.out ]; then
-            exit 0
-          fi
-          total="$(go tool cover -func=coverage.out | tail -n 1)"
           {
-            echo "### Go Test Coverage"
+            echo "### Go Multi-Module Test Coverage"
             echo ""
-            echo "\`${total}\`"
+            echo "| Module | Total Coverage |"
+            echo "| --- | --- |"
+            while IFS= read -r mod; do
+              [[ -z "$mod" ]] && continue
+              cov_file="${mod}/coverage.out"
+              if [ -f "$cov_file" ]; then
+                total="$(cd "$mod" && go tool cover -func=coverage.out | tail -n 1 | awk '{print $NF}')"
+                echo "| \`${mod}\` | \`${total}\` |"
+              fi
+            done < <(./scripts/gomod.sh list)
             echo ""
-            echo "<details><summary>Function coverage details</summary>"
-            echo ""
-            echo '```text'
-            go tool cover -func=coverage.out
-            echo '```'
-            echo "</details>"
           } >> "$GITHUB_STEP_SUMMARY"
 
   proto:
@@ -183,6 +193,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache-dependency-path: '**/go.sum'
           cache: true
 
       - uses: jdx/mise-action@v5

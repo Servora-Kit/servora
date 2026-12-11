@@ -4,7 +4,7 @@ import (
 	"crypto/tls"
 	"fmt"
 
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 )
 
 // BuildServerTLS 从 TLS proto 构造服务端 *tls.Config。

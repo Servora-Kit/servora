@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package servora.infra.consul.v1;
+
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
+import "servora/security/tls/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/consul/v1;consulv1";
+
+// Consul 定义 Consul 客户端连接配置（对应顶层 consul 配置段）。
+message Consul {
+  option (servora.conf.v1.section) = true;
+
+  // Consul 服务地址（如 127.0.0.1:8500；留空沿用 Consul SDK 默认值）
+  string addr = 1;
+  // 协议方案（http 或 https）
+  string scheme = 2;
+  // ACL 访问令牌
+  string token = 3 [(servora.redact.v3.value).string = ""];
+  // 数据中心名称
+  string datacenter = 4;
+  // 请求等待超时时间（默认 5s）
+  google.protobuf.Duration timeout = 5 [(servora.conf.v1.field) = {default: "5s"}];
+  // 客户端 TLS 配置
+  servora.security.tls.v1.TLS tls = 6;
+}

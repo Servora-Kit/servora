@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 	"go.opentelemetry.io/otel/attribute"
 	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -23,7 +24,7 @@ import (
 
 func TestNewResource(t *testing.T) {
 	t.Run("full app fields", func(t *testing.T) {
-		res := NewResource(&corev1.App{
+		res := NewResource(&bootstrapv1.App{
 			Name:    " iam.service ",
 			Version: " v1.2.3 ",
 			Env:     " prod ",
@@ -63,9 +64,9 @@ func TestMergeOtlp(t *testing.T) {
 	})
 
 	t.Run("inherits base and merges headers", func(t *testing.T) {
-		base := &corev1.Otlp{
+		base := &obsv1.Otlp{
 			Endpoint: "localhost:4317",
-			Protocol: corev1.OtlpProtocol_OTLP_PROTOCOL_GRPC,
+			Protocol: obsv1.OtlpProtocol_OTLP_PROTOCOL_GRPC,
 			Insecure: true,
 			Headers: map[string]string{
 				"Authorization": "Basic base",
@@ -73,7 +74,7 @@ func TestMergeOtlp(t *testing.T) {
 			},
 			Timeout: durationpb.New(10 * time.Second),
 		}
-		override := &corev1.Otlp{
+		override := &obsv1.Otlp{
 			Headers: map[string]string{
 				"stream-name":  "app-logs",
 				"organization": "custom",
@@ -96,16 +97,16 @@ func TestMergeOtlp(t *testing.T) {
 	})
 
 	t.Run("tls override clears inherited insecure", func(t *testing.T) {
-		base := &corev1.Otlp{Endpoint: "localhost:4317", Insecure: true}
-		override := &corev1.Otlp{
+		base := &obsv1.Otlp{Endpoint: "localhost:4317", Insecure: true}
+		override := &obsv1.Otlp{
 			Endpoint: "https://remote:4318",
-			Protocol: corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
+			Protocol: obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
 			Tls:      &tlspb.TLS{Enable: true, CaPath: "/tmp/ca.pem"},
 			Timeout:  durationpb.New(3 * time.Second),
 		}
 
 		got := MergeOtlp(base, override)
-		if got.GetInsecure() || !got.GetTls().GetEnable() || got.GetProtocol() != corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF {
+		if got.GetInsecure() || !got.GetTls().GetEnable() || got.GetProtocol() != obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF {
 			t.Fatalf("unexpected tls override result: %#v", got)
 		}
 		if got.GetTimeout().AsDuration() != 3*time.Second {
@@ -114,8 +115,8 @@ func TestMergeOtlp(t *testing.T) {
 	})
 
 	t.Run("explicit conflict on override is preserved for validation", func(t *testing.T) {
-		base := &corev1.Otlp{Endpoint: "localhost:4317"}
-		override := &corev1.Otlp{Insecure: true, Tls: &tlspb.TLS{Enable: true}}
+		base := &obsv1.Otlp{Endpoint: "localhost:4317"}
+		override := &obsv1.Otlp{Insecure: true, Tls: &tlspb.TLS{Enable: true}}
 		got := MergeOtlp(base, override)
 		if !got.GetInsecure() || !got.GetTls().GetEnable() {
 			t.Fatalf("expected conflict preserved, got %#v", got)
@@ -127,7 +128,7 @@ func TestResolveTransport(t *testing.T) {
 	caPath := writeTestCAPEM(t)
 
 	t.Run("host port with insecure headers and timeout", func(t *testing.T) {
-		got, err := ResolveTransport(&corev1.Otlp{
+		got, err := ResolveTransport(&obsv1.Otlp{
 			Endpoint: " localhost:4317 ",
 			Insecure: true,
 			Headers: map[string]string{
@@ -148,9 +149,9 @@ func TestResolveTransport(t *testing.T) {
 	})
 
 	t.Run("http url sets IsURL and Insecure", func(t *testing.T) {
-		got, err := ResolveTransport(&corev1.Otlp{
+		got, err := ResolveTransport(&obsv1.Otlp{
 			Endpoint: "http://openobserve:5080/api/default/v1/logs",
-			Protocol: corev1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
+			Protocol: obsv1.OtlpProtocol_OTLP_PROTOCOL_HTTP_PROTOBUF,
 		})
 		if err != nil {
 			t.Fatalf("ResolveTransport() error = %v", err)
@@ -161,7 +162,7 @@ func TestResolveTransport(t *testing.T) {
 	})
 
 	t.Run("https url with tls proto", func(t *testing.T) {
-		got, err := ResolveTransport(&corev1.Otlp{
+		got, err := ResolveTransport(&obsv1.Otlp{
 			Endpoint: "https://otel.example.com/v1/traces",
 			Tls:      &tlspb.TLS{Enable: true, CaPath: caPath},
 		})
@@ -175,18 +176,18 @@ func TestResolveTransport(t *testing.T) {
 
 	invalidCases := []struct {
 		name string
-		cfg  *corev1.Otlp
+		cfg  *obsv1.Otlp
 	}{
 		{name: "nil config", cfg: nil},
-		{name: "empty endpoint", cfg: &corev1.Otlp{}},
-		{name: "unsupported scheme", cfg: &corev1.Otlp{Endpoint: "ftp://otel:4317"}},
-		{name: "missing url host", cfg: &corev1.Otlp{Endpoint: "http:///v1/traces"}},
-		{name: "insecure with tls", cfg: &corev1.Otlp{Endpoint: "otel:4317", Insecure: true, Tls: &tlspb.TLS{Enable: true, CaPath: caPath}}},
-		{name: "insecure with https url", cfg: &corev1.Otlp{Endpoint: "https://otel:4318", Insecure: true}},
-		{name: "tls with http url", cfg: &corev1.Otlp{Endpoint: "http://otel:4318", Tls: &tlspb.TLS{Enable: true, CaPath: caPath}}},
-		{name: "empty header key", cfg: &corev1.Otlp{Endpoint: "otel:4317", Insecure: true, Headers: map[string]string{"  ": "val"}}},
-		{name: "non-positive timeout", cfg: &corev1.Otlp{Endpoint: "otel:4317", Insecure: true, Timeout: durationpb.New(0)}},
-		{name: "missing ca file", cfg: &corev1.Otlp{Endpoint: "otel:4317", Tls: &tlspb.TLS{Enable: true, CaPath: filepath.Join(t.TempDir(), "missing.pem")}}},
+		{name: "empty endpoint", cfg: &obsv1.Otlp{}},
+		{name: "unsupported scheme", cfg: &obsv1.Otlp{Endpoint: "ftp://otel:4317"}},
+		{name: "missing url host", cfg: &obsv1.Otlp{Endpoint: "http:///v1/traces"}},
+		{name: "insecure with tls", cfg: &obsv1.Otlp{Endpoint: "otel:4317", Insecure: true, Tls: &tlspb.TLS{Enable: true, CaPath: caPath}}},
+		{name: "insecure with https url", cfg: &obsv1.Otlp{Endpoint: "https://otel:4318", Insecure: true}},
+		{name: "tls with http url", cfg: &obsv1.Otlp{Endpoint: "http://otel:4318", Tls: &tlspb.TLS{Enable: true, CaPath: caPath}}},
+		{name: "empty header key", cfg: &obsv1.Otlp{Endpoint: "otel:4317", Insecure: true, Headers: map[string]string{"  ": "val"}}},
+		{name: "non-positive timeout", cfg: &obsv1.Otlp{Endpoint: "otel:4317", Insecure: true, Timeout: durationpb.New(0)}},
+		{name: "missing ca file", cfg: &obsv1.Otlp{Endpoint: "otel:4317", Tls: &tlspb.TLS{Enable: true, CaPath: filepath.Join(t.TempDir(), "missing.pem")}}},
 	}
 	for _, tc := range invalidCases {
 		t.Run(tc.name, func(t *testing.T) {

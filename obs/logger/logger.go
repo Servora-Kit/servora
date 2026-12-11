@@ -12,7 +12,8 @@ import (
 	"github.com/rs/zerolog"
 	"golang.org/x/term"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	"github.com/Servora-Kit/servora/obs/internal/otelutil"
 )
 
@@ -40,12 +41,17 @@ var isTerminal = func(fd uintptr) bool {
 	return term.IsTerminal(int(fd))
 }
 
-// New 从 Bootstrap 配置组装日志器，并在创建任何 backend 前校验全部配置。
+// New 从 Observability 与 App 配置组装日志器，并在创建任何 backend 前校验全部配置。
 // 未启用可释放资源时 closer 仍可调用；调用方必须在关闭时执行 closer。
 // 配置无效时返回错误，且不创建任何 backend。
-func New(bc *corev1.Bootstrap, opts ...Option) (*slog.Logger, func(context.Context) error, error) {
-	if bc != nil {
-		if err := bc.Apply(); err != nil {
+func New(obs *obsv1.Observability, app *bootstrapv1.App, opts ...Option) (*slog.Logger, func(context.Context) error, error) {
+	if obs != nil {
+		if err := obs.Apply(); err != nil {
+			return nil, nil, err
+		}
+	}
+	if app != nil {
+		if err := app.Apply(); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -54,19 +60,19 @@ func New(bc *corev1.Bootstrap, opts ...Option) (*slog.Logger, func(context.Conte
 		fn(&o)
 	}
 
-	env := envOf(bc)
-	lc := logCfgOf(bc)
+	env := envOf(app)
+	lc := logCfgOf(obs)
 	lvl := levelOf(lc)
 	backends := lc.GetBackends()
 
 	// Pre-validate all OTel backends before opening any local/remote resources.
 	otelTransports := make(map[int]otelutil.Transport)
 	for i, b := range backends {
-		x, ok := b.GetBackend().(*corev1.Log_LogBackend_Otel)
+		x, ok := b.GetBackend().(*obsv1.Log_LogBackend_Otel)
 		if !ok || x.Otel == nil {
 			continue
 		}
-		merged := otelutil.MergeOtlp(bc.GetObs().GetOtlp(), x.Otel.GetOtlp())
+		merged := otelutil.MergeOtlp(obs.GetOtlp(), x.Otel.GetOtlp())
 		transport, err := otelutil.ResolveTransport(merged)
 		if err != nil {
 			return nil, nil, fmt.Errorf("logger: backends[%d].otel: %w", i, err)
@@ -81,9 +87,9 @@ func New(bc *corev1.Bootstrap, opts ...Option) (*slog.Logger, func(context.Conte
 
 	for i, b := range backends {
 		switch x := b.GetBackend().(type) {
-		case *corev1.Log_LogBackend_Stdout:
+		case *obsv1.Log_LogBackend_Stdout:
 			handlers = append(handlers, wrapTraceContext(buildStdoutHandler(o.handlerFunc, x.Stdout, env, lvl)))
-		case *corev1.Log_LogBackend_File:
+		case *obsv1.Log_LogBackend_File:
 			h, closer := buildFileHandler(o.handlerFunc, x.File, lvl)
 			if h != nil {
 				handlers = append(handlers, wrapTraceContext(h))
@@ -91,19 +97,19 @@ func New(bc *corev1.Bootstrap, opts ...Option) (*slog.Logger, func(context.Conte
 					closers = append(closers, closer)
 				}
 			}
-		case *corev1.Log_LogBackend_Otel:
+		case *obsv1.Log_LogBackend_Otel:
 			transport, ok := otelTransports[i]
 			if !ok {
 				continue
 			}
-			h, closer, err := buildOtelHandler(transport, bc.GetApp(), lvl)
+			h, closer, err := buildOtelHandler(transport, app, lvl)
 			if err != nil {
 				_ = closeAll(context.Background(), closers)
 				return nil, nil, fmt.Errorf("logger: backends[%d].otel: %w", i, err)
 			}
 			handlers = append(handlers, h)
 			closers = append(closers, closer)
-		case *corev1.Log_LogBackend_Noop:
+		case *obsv1.Log_LogBackend_Noop:
 			handlers = append(handlers, slog.DiscardHandler)
 		}
 	}
@@ -129,14 +135,14 @@ func closeAll(ctx context.Context, closers []func(context.Context) error) error 
 
 // --- stdout backend ---
 
-func buildStdoutHandler(userFactory LogHandlerFunc, cfg *corev1.Log_StdoutBackend, env string, lvl slog.Level) slog.Handler {
+func buildStdoutHandler(userFactory LogHandlerFunc, cfg *obsv1.Log_StdoutBackend, env string, lvl slog.Level) slog.Handler {
 	if userFactory != nil {
 		return userFactory(os.Stdout, lvl)
 	}
 	return defaultStdoutHandler(cfg, env, lvl)
 }
 
-func defaultStdoutHandler(cfg *corev1.Log_StdoutBackend, env string, lvl slog.Level) slog.Handler {
+func defaultStdoutHandler(cfg *obsv1.Log_StdoutBackend, env string, lvl slog.Level) slog.Handler {
 	wantJSON := resolveStdoutJSON(cfg, env)
 	if wantJSON {
 		zl := zerolog.New(os.Stdout).Level(zerologLevel(lvl)).With().Timestamp().Logger()
@@ -148,12 +154,12 @@ func defaultStdoutHandler(cfg *corev1.Log_StdoutBackend, env string, lvl slog.Le
 	return zerolog.NewSlogHandler(zl)
 }
 
-func resolveStdoutJSON(cfg *corev1.Log_StdoutBackend, env string) bool {
+func resolveStdoutJSON(cfg *obsv1.Log_StdoutBackend, env string) bool {
 	if cfg != nil {
 		switch cfg.GetFormat() {
-		case corev1.Log_LOG_FORMAT_JSON:
+		case obsv1.Log_LOG_FORMAT_JSON:
 			return true
-		case corev1.Log_LOG_FORMAT_TEXT:
+		case obsv1.Log_LOG_FORMAT_TEXT:
 			return false
 		}
 	}
@@ -162,27 +168,27 @@ func resolveStdoutJSON(cfg *corev1.Log_StdoutBackend, env string) bool {
 
 // --- helpers ---
 
-func envOf(bc *corev1.Bootstrap) string {
-	if bc == nil || bc.GetApp() == nil || bc.GetApp().GetEnv() == "" {
+func envOf(app *bootstrapv1.App) string {
+	if app.GetEnv() == "" {
 		return "dev"
 	}
-	return bc.GetApp().GetEnv()
+	return app.GetEnv()
 }
 
-func logCfgOf(bc *corev1.Bootstrap) *corev1.Log {
-	if bc == nil || bc.GetObs().GetLog() == nil {
-		return &corev1.Log{}
+func logCfgOf(obs *obsv1.Observability) *obsv1.Log {
+	if obs.GetLog() == nil {
+		return &obsv1.Log{}
 	}
-	return bc.GetObs().GetLog()
+	return obs.GetLog()
 }
 
-func levelOf(lc *corev1.Log) slog.Level {
+func levelOf(lc *obsv1.Log) slog.Level {
 	switch lc.GetLevel() {
-	case corev1.Log_LOG_LEVEL_DEBUG:
+	case obsv1.Log_LOG_LEVEL_DEBUG:
 		return slog.LevelDebug
-	case corev1.Log_LOG_LEVEL_WARN:
+	case obsv1.Log_LOG_LEVEL_WARN:
 		return slog.LevelWarn
-	case corev1.Log_LOG_LEVEL_ERROR:
+	case obsv1.Log_LOG_LEVEL_ERROR:
 		return slog.LevelError
 	default:
 		return slog.LevelInfo

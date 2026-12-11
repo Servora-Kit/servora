@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package servora.config.consul.v1;
+
+import "buf/validate/validate.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/infra/consul/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/config/consul/v1;consulcfgv1";
+
+// Source 定义 Consul 远端配置源配置（对应 source.consul 配置段）。
+message Source {
+  // 是否启用该远端配置源（默认 true）
+  optional bool enable = 1 [(servora.conf.v1.field) = {default: "true"}];
+  // Consul 客户端连接配置
+  servora.infra.consul.v1.Consul client = 2 [(servora.conf.v1.field) = {required: true}];
+  // Consul KV 配置路径（默认 config）
+  optional string key = 3 [
+    (servora.conf.v1.field) = {default: "config"},
+    (buf.validate.field).string.min_len = 1
+  ];
+}

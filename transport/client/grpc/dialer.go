@@ -9,7 +9,8 @@ import (
 	"strings"
 	"sync"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	clientv1 "github.com/Servora-Kit/servora/api/go/servora/transport/client/v1"
 	"github.com/Servora-Kit/servora/obs/metrics"
 	"github.com/Servora-Kit/servora/transport"
 	"github.com/Servora-Kit/servora/transport/internal/endpoint"
@@ -28,16 +29,16 @@ var ErrClosed = errors.New("grpc dialer is closed")
 type Option func(*dialerOptions)
 
 type dialerOptions struct {
-	cfg                   *corev1.Data_Client
+	cfg                   *clientv1.Client
 	discovery             registry.Discovery
-	obs                   *corev1.Observability
+	obs                   *obsv1.Observability
 	metrics               *metrics.Metrics
 	logger                *slog.Logger
 	disableCircuitBreaker bool
 	middleware            []middleware.Middleware
 }
 
-func WithConfig(cfg *corev1.Data_Client) Option {
+func WithConfig(cfg *clientv1.Client) Option {
 	return func(o *dialerOptions) {
 		o.cfg = cfg
 	}
@@ -49,7 +50,7 @@ func WithDiscovery(discovery registry.Discovery) Option {
 	}
 }
 
-func WithObservability(obs *corev1.Observability, m *metrics.Metrics, l *slog.Logger) Option {
+func WithObservability(obs *obsv1.Observability, m *metrics.Metrics, l *slog.Logger) Option {
 	return func(o *dialerOptions) {
 		o.obs = obs
 		o.metrics = m
@@ -71,7 +72,7 @@ func WithMiddleware(mw ...middleware.Middleware) Option {
 
 // Dialer 按下游 target 复用共享 *grpc.ClientConn，并在 Close 时统一释放全部连接。
 type Dialer struct {
-	index      map[string]*corev1.Data_Client_Endpoint
+	index      map[string]*clientv1.Client_Endpoint
 	discovery  registry.Discovery
 	middleware []middleware.Middleware
 

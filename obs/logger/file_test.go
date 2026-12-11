@@ -10,13 +10,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 )
 
 func TestFileHandler_WritesFile(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "app.log")
-	h, closer := buildFileHandler(nil, &corev1.Log_FileBackend{
+	h, closer := buildFileHandler(nil, &obsv1.Log_FileBackend{
 		Path:    proto.String(p),
 		MaxSize: proto.Int32(1),
 	}, slog.LevelInfo)
@@ -52,9 +52,9 @@ func TestFileHandler_NilConfig(t *testing.T) {
 func TestFileHandler_TextFormat(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "text.log")
-	h, closer := buildFileHandler(nil, &corev1.Log_FileBackend{
+	h, closer := buildFileHandler(nil, &obsv1.Log_FileBackend{
 		Path:   proto.String(p),
-		Format: corev1.Log_LOG_FORMAT_TEXT,
+		Format: obsv1.Log_LOG_FORMAT_TEXT,
 	}, slog.LevelInfo)
 	if h == nil {
 		t.Fatal("text file handler must not be nil")

@@ -4,8 +4,9 @@ import (
 	"log/slog"
 	"slices"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	corsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/cors/v1"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
 	"github.com/Servora-Kit/servora/obs/metrics"
 	"github.com/Servora-Kit/servora/transport/server/http/health"
 	"github.com/go-kratos/kratos/v3/middleware"
@@ -17,8 +18,8 @@ type Registrar func(*khttp.Server)
 type ServerOption func(*serverOptions)
 
 type serverOptions struct {
-	conf             *corev1.Server_HTTP
-	obs              *corev1.Observability
+	conf             *serverv1.Server_HTTP
+	obs              *obsv1.Observability
 	metrics          *metrics.Metrics
 	logger           *slog.Logger
 	disableRateLimit bool
@@ -30,13 +31,13 @@ type serverOptions struct {
 	apiDocsData      []byte
 }
 
-func WithConfig(c *corev1.Server_HTTP) ServerOption {
+func WithConfig(c *serverv1.Server_HTTP) ServerOption {
 	return func(o *serverOptions) {
 		o.conf = c
 	}
 }
 
-func WithObservability(obs *corev1.Observability, m *metrics.Metrics, l *slog.Logger) ServerOption {
+func WithObservability(obs *obsv1.Observability, m *metrics.Metrics, l *slog.Logger) ServerOption {
 	return func(o *serverOptions) {
 		o.obs = obs
 		o.metrics = m

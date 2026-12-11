@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	clientv1 "github.com/Servora-Kit/servora/api/go/servora/transport/client/v1"
 	svrtls "github.com/Servora-Kit/servora/security/tls"
 )
 
@@ -23,7 +23,7 @@ type ResolvedClient struct {
 }
 
 // IndexByProtocol 按协议类型构建 service -> endpoint 配置索引。
-func IndexByProtocol(clientCfg *corev1.Data_Client, protocol string) (map[string]*corev1.Data_Client_Endpoint, error) {
+func IndexByProtocol(clientCfg *clientv1.Client, protocol string) (map[string]*clientv1.Client_Endpoint, error) {
 	services := clientCfg.GetServices()
 	if len(services) == 0 {
 		return nil, nil
@@ -34,7 +34,7 @@ func IndexByProtocol(clientCfg *corev1.Data_Client, protocol string) (map[string
 		return nil, errors.New("client endpoint protocol is empty")
 	}
 
-	index := make(map[string]*corev1.Data_Client_Endpoint, len(services))
+	index := make(map[string]*clientv1.Client_Endpoint, len(services))
 	for serviceIdx, serviceCfg := range services {
 		if serviceCfg == nil {
 			continue
@@ -68,7 +68,7 @@ func IndexByProtocol(clientCfg *corev1.Data_Client, protocol string) (map[string
 }
 
 // ResolveClient 解析指定 target 的最终连接地址、超时、TLS 配置与服务发现开关。
-func ResolveClient(index map[string]*corev1.Data_Client_Endpoint, protocol, target string) (ResolvedClient, error) {
+func ResolveClient(index map[string]*clientv1.Client_Endpoint, protocol, target string) (ResolvedClient, error) {
 	ep := "discovery:///" + target
 	if strings.Contains(target, "://") {
 		ep = target

@@ -3,8 +3,10 @@ package protoreach
 import (
 	"testing"
 
-	confv1 "github.com/Servora-Kit/servora/api/gen/go/servora/conf/v1"
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
+	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
+	confv1 "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
+	k8sregv1 "github.com/Servora-Kit/servora/api/go/servora/registry/k8s/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -37,12 +39,11 @@ func TestNeedsCascade_Defaults(t *testing.T) {
 		in   protoreflect.MessageDescriptor
 		want bool
 	}{
-		{"Server.Listen has default(network=tcp)", md(&corev1.Server_Listen{}), true},
-		{"Server.HTTP transitive via Listen", md(&corev1.Server_HTTP{}), true},
-		{"Server container transitive", md(&corev1.Server{}), true},
-		{"Bootstrap container transitive", md(&corev1.Bootstrap{}), true},
-		{"App has no default subtree", md(&corev1.App{}), false},
-		{"Source oneof has no defaults", md(&corev1.Source{}), false},
+		{"Server.Listen has default(network=tcp)", md(&serverv1.Server_Listen{}), true},
+		{"Server.HTTP transitive via Listen", md(&serverv1.Server_HTTP{}), true},
+		{"Server container transitive", md(&serverv1.Server{}), true},
+		{"App has no default subtree", md(&bootstrapv1.App{}), false},
+		{"K8s Registry has no defaults", md(&k8sregv1.Registry{}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -60,11 +61,10 @@ func TestNeedsCascade_Required(t *testing.T) {
 		in   protoreflect.MessageDescriptor
 		want bool
 	}{
-		{"Server.Listen has required(addr)", md(&corev1.Server_Listen{}), true},
-		{"Server.HTTP transitive via Listen", md(&corev1.Server_HTTP{}), true},
-		{"Server container transitive", md(&corev1.Server{}), true},
-		{"Bootstrap container transitive", md(&corev1.Bootstrap{}), true},
-		{"App has no required subtree", md(&corev1.App{}), false},
+		{"Server.Listen has required(addr)", md(&serverv1.Server_Listen{}), true},
+		{"Server.HTTP transitive via Listen", md(&serverv1.Server_HTTP{}), true},
+		{"Server container transitive", md(&serverv1.Server{}), true},
+		{"App has no required subtree", md(&bootstrapv1.App{}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,10 +78,10 @@ func TestNeedsCascade_Required(t *testing.T) {
 
 func TestNeedsCascade_SharedTypeDiamond(t *testing.T) {
 	memo := map[protoreflect.FullName]bool{}
-	if !NeedsCascade(md(&corev1.Server_HTTP{}), fieldHasDefault, memo) {
+	if !NeedsCascade(md(&serverv1.Server_HTTP{}), fieldHasDefault, memo) {
 		t.Fatal("Server_HTTP should be true")
 	}
-	if !NeedsCascade(md(&corev1.Server_GRPC{}), fieldHasDefault, memo) {
+	if !NeedsCascade(md(&serverv1.Server_GRPC{}), fieldHasDefault, memo) {
 		t.Fatal("shared memo: Server_GRPC should still be true (diamond must not be misjudged)")
 	}
 }

@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package servora.infra.db.v1;
+
+import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/db/v1;dbv1";
+
+// Database 定义通用关系型数据库驱动与连接串配置（对应顶层 database 配置段）。
+message Database {
+  option (servora.conf.v1.section) = true;
+
+  // 数据库驱动名称（如 postgresql、mysql、sqlite3）
+  string driver = 1;
+  // 数据库连接串（DSN）
+  string source = 2 [(servora.redact.v3.value).string = ""];
+}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	apidocsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/apidocs/v1"
+	apidocsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/apidocs/v1"
 	svrtls "github.com/Servora-Kit/servora/security/tls"
 	"github.com/Servora-Kit/servora/transport"
 	"github.com/Servora-Kit/servora/transport/internal/endpoint"

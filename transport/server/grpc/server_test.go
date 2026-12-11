@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
 	"github.com/go-kratos/kratos/v3/middleware/recovery"
 	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
 	"google.golang.org/protobuf/proto"
@@ -44,8 +44,8 @@ func TestNewServer_OptionsAndServices(t *testing.T) {
 func TestNewServer_TLSAndAdvertiseEndpoints(t *testing.T) {
 	certPath, keyPath := writeSelfSignedPair(t, t.TempDir())
 
-	srv, err := NewServer(WithConfig(&corev1.Server_GRPC{
-		Listen: &corev1.Server_Listen{Addr: proto.String(":0")},
+	srv, err := NewServer(WithConfig(&serverv1.Server_GRPC{
+		Listen: &serverv1.Server_Listen{Addr: proto.String(":0")},
 		Tls:    &tlspb.TLS{Enable: true, CertPath: certPath, KeyPath: keyPath},
 	}))
 	if err != nil {
@@ -56,9 +56,9 @@ func TestNewServer_TLSAndAdvertiseEndpoints(t *testing.T) {
 		t.Fatalf("TLS Endpoint = %v, %v", ep, err)
 	}
 
-	srv, err = NewServer(WithConfig(&corev1.Server_GRPC{
-		Listen:    &corev1.Server_Listen{Addr: proto.String("0.0.0.0:0")},
-		Advertise: &corev1.Server_Advertise{Host: "host.docker.internal"},
+	srv, err = NewServer(WithConfig(&serverv1.Server_GRPC{
+		Listen:    &serverv1.Server_Listen{Addr: proto.String("0.0.0.0:0")},
+		Advertise: &serverv1.Server_Advertise{Host: "host.docker.internal"},
 	}))
 	if err != nil {
 		t.Fatalf("NewServer(AdvertiseHost) error = %v", err)
@@ -68,9 +68,9 @@ func TestNewServer_TLSAndAdvertiseEndpoints(t *testing.T) {
 		t.Fatalf("AdvertiseHost Endpoint = %v, %v", ep, err)
 	}
 
-	srv, err = NewServer(WithConfig(&corev1.Server_GRPC{
-		Listen:    &corev1.Server_Listen{Addr: proto.String(":0")},
-		Advertise: &corev1.Server_Advertise{Endpoint: "grpc://example.internal:18011?isSecure=false"},
+	srv, err = NewServer(WithConfig(&serverv1.Server_GRPC{
+		Listen:    &serverv1.Server_Listen{Addr: proto.String(":0")},
+		Advertise: &serverv1.Server_Advertise{Endpoint: "grpc://example.internal:18011?isSecure=false"},
 	}))
 	if err != nil {
 		t.Fatalf("NewServer(AdvertiseEndpoint) error = %v", err)
@@ -82,15 +82,15 @@ func TestNewServer_TLSAndAdvertiseEndpoints(t *testing.T) {
 }
 
 func TestNewServer_ConfigurationErrorsReturnErrorWithoutPanic(t *testing.T) {
-	if _, err := NewServer(WithConfig(&corev1.Server_GRPC{
+	if _, err := NewServer(WithConfig(&serverv1.Server_GRPC{
 		Tls: &tlspb.TLS{Enable: true, CertPath: "/missing.pem", KeyPath: "/missing.key"},
 	})); err == nil {
 		t.Fatal("expected invalid TLS config error")
 	}
 
-	if _, err := NewServer(WithConfig(&corev1.Server_GRPC{
-		Listen:    &corev1.Server_Listen{Addr: proto.String("bad-addr")},
-		Advertise: &corev1.Server_Advertise{Host: "10.0.0.1"},
+	if _, err := NewServer(WithConfig(&serverv1.Server_GRPC{
+		Listen:    &serverv1.Server_Listen{Addr: proto.String("bad-addr")},
+		Advertise: &serverv1.Server_Advertise{Host: "10.0.0.1"},
 	})); err == nil {
 		t.Fatal("expected invalid bind addr error")
 	}

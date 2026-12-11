@@ -4,7 +4,7 @@
 package testdata
 
 import (
-	redactv3 "github.com/Servora-Kit/servora/api/gen/go/servora/redact/v3"
+	redactv3 "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	proto "google.golang.org/protobuf/proto"
 )
 

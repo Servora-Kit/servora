@@ -10,11 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	corev1 "github.com/Servora-Kit/servora/api/gen/go/servora/core/v1"
-	tlspb "github.com/Servora-Kit/servora/api/gen/go/servora/security/tls/v1"
-	apidocsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/apidocs/v1"
-	corsv1 "github.com/Servora-Kit/servora/api/gen/go/servora/transport/http/cors/v1"
-	bootstrapconfig "github.com/Servora-Kit/servora/core/bootstrap/config"
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
+	apidocsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/apidocs/v1"
+	corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
+	svrconfig "github.com/Servora-Kit/servora/config"
 	"github.com/Servora-Kit/servora/obs/metrics"
 	"github.com/Servora-Kit/servora/transport/server/http/health"
 	"github.com/go-kratos/kratos/v3/encoding"
@@ -81,11 +82,11 @@ func TestNewServer_OptionsMetricsHealthAndAdvertise(t *testing.T) {
 
 	callCount := 0
 	srv := mustServer(t,
-		WithConfig(&corev1.Server_HTTP{
-			Listen:    &corev1.Server_Listen{Addr: proto.String("0.0.0.0:0")},
-			Advertise: &corev1.Server_Advertise{Host: "host.docker.internal"},
+		WithConfig(&serverv1.Server_HTTP{
+			Listen:    &serverv1.Server_Listen{Addr: proto.String("0.0.0.0:0")},
+			Advertise: &serverv1.Server_Advertise{Host: "host.docker.internal"},
 		}),
-		WithObservability(&corev1.Observability{Trace: &corev1.Trace{Enable: true}}, mtc, nil),
+		WithObservability(&obsv1.Observability{Trace: &obsv1.Trace{Enable: true}}, mtc, nil),
 		WithoutRateLimit(),
 		WithMiddleware(recovery.Recovery()),
 		WithCORS(&corsv1.CORS{Enable: true, AllowedOrigins: []string{"*"}}),
@@ -117,7 +118,7 @@ func TestNewServer_OptionsMetricsHealthAndAdvertise(t *testing.T) {
 func TestNewServer_APIDocsAndConfigurationErrors(t *testing.T) {
 	document := []byte("openapi: 3.1.0\ninfo: {title: Orders, version: '1'}\npaths: {}\n")
 	srv := mustServer(t,
-		WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{
+		WithConfig(&serverv1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{
 			Enable:    true,
 			BasePath:  proto.String("/api-docs"),
 			Documents: []*apidocsv1.Document{{Source: &apidocsv1.Document_Data{Data: document}}},
@@ -147,14 +148,14 @@ func TestNewServer_APIDocsAndConfigurationErrors(t *testing.T) {
 	}
 
 	missingFile := filepath.Join(t.TempDir(), "missing.yaml")
-	_, err := NewServer(WithConfig(&corev1.Server_HTTP{
+	_, err := NewServer(WithConfig(&serverv1.Server_HTTP{
 		ApiDocs: &apidocsv1.APIDocs{Enable: true, Path: proto.String(missingFile)},
 	}))
 	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "server.http.api_docs") {
 		t.Fatalf("expected api_docs error without panic, got %v", err)
 	}
 
-	if _, err := NewServer(WithConfig(&corev1.Server_HTTP{
+	if _, err := NewServer(WithConfig(&serverv1.Server_HTTP{
 		Tls: &tlspb.TLS{Enable: true, CertPath: "/missing.pem", KeyPath: "/missing.key"},
 	})); err == nil {
 		t.Fatal("expected invalid TLS config error")
@@ -177,11 +178,15 @@ func TestNewServer_APIDocsBootstrapConfiguration(t *testing.T) {
 			if err := os.WriteFile(configPath, []byte(data), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			bc, cfg, err := bootstrapconfig.LoadBootstrap(configPath, "docs.service", false)
+			cfg, err := svrconfig.Load(configPath)
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = cfg.Close() })
+			serverCfg := &serverv1.Server{}
+			if err := svrconfig.Scan(cfg, serverCfg); err != nil {
+				t.Fatal(err)
+			}
 			document := []byte("openapi: 3.1.0\ninfo: {title: Generated config, version: '1'}\npaths: {}\n")
 			if tc.enabled {
 				if err := os.MkdirAll("api/internal/assets", 0o700); err != nil {
@@ -191,7 +196,7 @@ func TestNewServer_APIDocsBootstrapConfiguration(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			srv := mustServer(t, WithConfig(bc.GetServer().GetHttp()))
+			srv := mustServer(t, WithConfig(serverCfg.GetHttp()))
 			w := httptest.NewRecorder()
 			srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/docs/openapi.yaml", nil))
 			if tc.enabled && (w.Code != http.StatusOK || w.Body.String() != string(document)) {
@@ -208,33 +213,37 @@ func TestNewServer_WithAPIDocsData(t *testing.T) {
 	embedded := []byte("openapi: 3.1.0\ninfo: {title: Embedded, version: '1'}\npaths: {}\n")
 	override := []byte("openapi: 3.1.0\ninfo: {title: Override, version: '2'}\npaths: {}\n")
 
-	t.Run("uses embedded bytes after LoadBootstrap default Apply", func(t *testing.T) {
+	t.Run("uses embedded bytes after config.Scan default Apply", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		configPath := filepath.Join(t.TempDir(), "bootstrap.yaml")
 		data := "app:\n  env: prod\nserver:\n  http:\n    listen:\n      addr: '127.0.0.1:0'\n    api_docs:\n      enable: true\n"
 		if err := os.WriteFile(configPath, []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		bc, cfg, err := bootstrapconfig.LoadBootstrap(configPath, "docs.service", false)
+		cfg, err := svrconfig.Load(configPath)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = cfg.Close() })
+		serverCfg := &serverv1.Server{}
+		if err := svrconfig.Scan(cfg, serverCfg); err != nil {
+			t.Fatal(err)
+		}
 
-		srv := mustServer(t, WithConfig(bc.GetServer().GetHttp()), WithAPIDocsData(embedded))
+		srv := mustServer(t, WithConfig(serverCfg.GetHttp()), WithAPIDocsData(embedded))
 		w := httptest.NewRecorder()
 		srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/docs/openapi.yaml", nil))
 		if w.Code != http.StatusOK || w.Body.String() != string(embedded) {
 			t.Fatalf("GET /docs/openapi.yaml = %d %q, want %q", w.Code, w.Body.String(), embedded)
 		}
-		if len(bc.GetServer().GetHttp().GetApiDocs().GetDocuments()) != 0 {
-			t.Fatalf("caller config mutated: documents=%v", bc.GetServer().GetHttp().GetApiDocs().GetDocuments())
+		if len(serverCfg.GetHttp().GetApiDocs().GetDocuments()) != 0 {
+			t.Fatalf("caller config mutated: documents=%v", serverCfg.GetHttp().GetApiDocs().GetDocuments())
 		}
 	})
 
 	t.Run("disabled config ignores embedded bytes", func(t *testing.T) {
 		srv := mustServer(t,
-			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: false}}),
+			WithConfig(&serverv1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: false}}),
 			WithAPIDocsData(embedded),
 		)
 		w := httptest.NewRecorder()
@@ -250,7 +259,7 @@ func TestNewServer_WithAPIDocsData(t *testing.T) {
 			t.Fatal(err)
 		}
 		srv := mustServer(t,
-			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: true, Path: proto.String(customPath)}}),
+			WithConfig(&serverv1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: true, Path: proto.String(customPath)}}),
 			WithAPIDocsData(embedded),
 		)
 		w := httptest.NewRecorder()
@@ -262,7 +271,7 @@ func TestNewServer_WithAPIDocsData(t *testing.T) {
 
 	t.Run("explicit documents overrides embedded bytes", func(t *testing.T) {
 		srv := mustServer(t,
-			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{
+			WithConfig(&serverv1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{
 				Enable:    true,
 				Documents: []*apidocsv1.Document{{Source: &apidocsv1.Document_Data{Data: override}}},
 			}}),
@@ -278,7 +287,7 @@ func TestNewServer_WithAPIDocsData(t *testing.T) {
 	t.Run("empty embedded bytes falls back to configured path", func(t *testing.T) {
 		missing := filepath.Join(t.TempDir(), "missing.yaml")
 		_, err := NewServer(
-			WithConfig(&corev1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: true, Path: proto.String(missing)}}),
+			WithConfig(&serverv1.Server_HTTP{ApiDocs: &apidocsv1.APIDocs{Enable: true, Path: proto.String(missing)}}),
 			WithAPIDocsData(nil),
 		)
 		if !errors.Is(err, os.ErrNotExist) {
