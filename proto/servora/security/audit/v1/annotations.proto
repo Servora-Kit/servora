@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package servora.security.audit.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/security/audit/v1;auditpb";
+
+// AuditMode 定义 RPC 方法是否生成运行时审计事件。
+enum AuditMode {
+  AUDIT_MODE_UNSPECIFIED = 0;
+  AUDIT_MODE_DISABLED = 1;
+  AUDIT_MODE_ENABLED = 2;
+}
+
+// AuditCategory 对审计事件分类以便检索过滤。
+enum AuditCategory {
+  AUDIT_CATEGORY_UNSPECIFIED = 0;
+  AUDIT_CATEGORY_AUTHN = 1;
+  AUDIT_CATEGORY_RESOURCE = 2;
+  AUDIT_CATEGORY_AUTHZ = 3;
+}
+
+// AuditRule 声明单个 RPC 或服务默认的审计规则。
+message AuditRule {
+  AuditMode mode = 1;
+  AuditCategory category = 2;
+}
+
+extend google.protobuf.MethodOptions {
+  AuditRule rule = 50100;
+}
+
+extend google.protobuf.ServiceOptions {
+  AuditRule service_default = 50101;
+}

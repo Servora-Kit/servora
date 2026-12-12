@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package servora.crud.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/crud/v1;crudpb";
+
+// PageTokenPayload 定义不透明分页令牌的服务端序列化载荷。
+// 业务请求与响应消息不得直接导入或嵌入该内部结构。
+message PageTokenPayload {
+  // 载荷格式版本号，解码器拒绝未知版本。
+  uint32 version = 1;
+
+  // 规范化查询上下文的 32 字节 SHA-256 指纹摘要。
+  bytes context_fingerprint = 2;
+
+  // 与最终解析排序项按位置对齐的游标值列表。
+  repeated CursorValue cursor = 3;
+}
+
+// CursorValue 存储最终排序列中的单个规范化游标值。
+// 未设置 oneof 视为非法；数据库 NULL 由 null_value 表示。
+message CursorValue {
+  oneof value {
+    string string_value = 1;
+    // 用于有符号整数与 Protobuf 枚举数值。
+    int64 int64_value = 2;
+    // 用于无符号整数。
+    uint64 uint64_value = 3;
+    // 用于校验为有限值后的浮点数。
+    double double_value = 4;
+    bool bool_value = 5;
+    bytes bytes_value = 6;
+    google.protobuf.Timestamp timestamp_value = 7;
+    google.protobuf.Duration duration_value = 8;
+    google.protobuf.NullValue null_value = 9;
+  }
+  // 针对将 time.Time 持久化为文本的数据库方言保留原始时区偏移秒数，保证跨页比较语义一致。
+  sint32 timestamp_offset_seconds = 10;
+}

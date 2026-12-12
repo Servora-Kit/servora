@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	k8sv1 "github.com/Servora-Kit/servora/api/go/servora/infra/k8s/v1"
+	"k8s.io/client-go/rest"
 )
 
 const minimalKubeconfig = `apiVersion: v1
@@ -42,6 +43,48 @@ func TestNewClientset_ExplicitAndMissingKubeconfig(t *testing.T) {
 
 	if _, err := NewClientset(&k8sv1.Kubernetes{Kubeconfig: filepath.Join(t.TempDir(), "missing")}); err == nil {
 		t.Fatal("expected error for missing explicit kubeconfig")
+	}
+}
+
+func TestRESTConfigOptionsKubeconfigBytesAndNewOptional(t *testing.T) {
+	t.Parallel()
+
+	optClient, err := NewOptional(nil)
+	if err != nil || optClient != nil {
+		t.Fatalf("NewOptional(nil) = (%v, %v), want (nil, nil)", optClient, err)
+	}
+
+	if _, err := RESTConfigFromKubeconfig(nil); err == nil {
+		t.Fatal("RESTConfigFromKubeconfig(empty) succeeded, want error")
+	}
+	if _, err := RESTConfigFromKubeconfig([]byte("not: valid: kubeconfig: [")); err == nil {
+		t.Fatal("RESTConfigFromKubeconfig(malformed) succeeded, want error")
+	}
+
+	rc, err := RESTConfigFromKubeconfig(
+		[]byte(minimalKubeconfig),
+		WithQPS(120, 240),
+		WithUserAgent(" servora-test/1.0 "),
+	)
+	if err != nil {
+		t.Fatalf("RESTConfigFromKubeconfig: %v", err)
+	}
+	if rc.QPS != 120 || rc.Burst != 240 || rc.UserAgent != "servora-test/1.0" {
+		t.Fatalf("unexpected RESTConfig options: qps=%v burst=%d ua=%q", rc.QPS, rc.Burst, rc.UserAgent)
+	}
+
+	base := &rest.Config{Host: "https://127.0.0.1:7443", QPS: 10, Burst: 20}
+	injected, err := NewRESTConfig(nil, WithRESTConfig(base), WithQPS(80, 160))
+	if err != nil {
+		t.Fatalf("NewRESTConfig(WithRESTConfig): %v", err)
+	}
+	if injected == base || injected.Host != base.Host || injected.QPS != 80 || base.QPS != 10 {
+		t.Fatalf("WithRESTConfig did not copy or apply options cleanly: injected=%+v base=%+v", injected, base)
+	}
+
+	activeOpt, err := NewOptional(&k8sv1.Kubernetes{}, WithRESTConfig(base))
+	if err != nil || activeOpt == nil {
+		t.Fatalf("NewOptional(WithRESTConfig) = (%v, %v), want non-nil client", activeOpt, err)
 	}
 }
 

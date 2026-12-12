@@ -1,51 +1,68 @@
 {
-    "name": "@servora/proto-utils",
-    "version": "0.2.0",
-    "description": "Servora Proto 工具：ProtoJSON、传输契约与 Kratos 错误解析",
-    "type": "module",
-    "exports": {
-        ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js"
-        },
-        "./transport": {
-            "types": "./dist/transport.d.ts",
-            "import": "./dist/transport.js"
-        },
-        "./proto/*": {
-            "types": "./dist/gen/*/index.d.ts",
-            "import": "./dist/gen/*/index.js"
-        },
-        "./errors": {
-            "types": "./dist/errors.d.ts",
-            "import": "./dist/errors.js"
-        }
+  "name": "@servora/proto-utils",
+  "version": "0.3.0",
+  "description": "Servora Proto 工具：ProtoJSON、HTTP/SSE/WebSocket 传输客户端、AIP CRUD 查询构建与 Kratos 错误解析",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
-    "files": [
-        "dist",
-        "src",
-        "!src/**/*_test.ts"
-    ],
-    "scripts": {
-        "build": "tsc -p tsconfig.build.json",
-        "clean": "rm -rf dist",
-        "typecheck": "tsc --noEmit",
-        "typecheck:test": "tsc -p test/tsconfig.json",
-        "test": "pnpm run build && pnpm run typecheck:test && node --test test/*.test.mjs",
-        "prepublishOnly": "npm run clean && npm run build"
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "import": "./dist/client/index.js"
     },
-    "repository": {
-        "type": "git",
-        "url": "git+https://github.com/Servora-Kit/servora.git",
-        "directory": "web/packages/proto-utils"
+    "./transport": {
+      "types": "./dist/transport.d.ts",
+      "import": "./dist/transport.js"
     },
-    "homepage": "https://github.com/Servora-Kit/servora/tree/main/web/packages/proto-utils",
-    "bugs": {
-        "url": "https://github.com/Servora-Kit/servora/issues"
+    "./errors": {
+      "types": "./dist/errors/index.d.ts",
+      "import": "./dist/errors/index.js"
     },
-    "license": "MIT",
-    "sideEffects": false,
-    "devDependencies": {
-        "typescript": "^7.0.0"
+    "./crud": {
+      "types": "./dist/crud/index.d.ts",
+      "import": "./dist/crud/index.js"
+    },
+    "./proto/*": {
+      "types": "./dist/gen/*/index.d.ts",
+      "import": "./dist/gen/*/index.js"
+    },
+    "./error-reasons/*": {
+      "types": "./dist/gen/*.errors.d.ts",
+      "import": "./dist/gen/*.errors.js"
     }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*_test.ts"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit",
+    "typecheck:test": "tsc -p test/tsconfig.json",
+    "test": "pnpm run clean && pnpm run build && pnpm run typecheck:test && node --test test/*.test.mjs test/*.test.ts",
+    "prepublishOnly": "npm run clean && npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Servora-Kit/servora.git",
+    "directory": "web/packages/proto-utils"
+  },
+  "homepage": "https://github.com/Servora-Kit/servora/tree/main/web/packages/proto-utils",
+  "bugs": {
+    "url": "https://github.com/Servora-Kit/servora/issues"
+  },
+  "license": "MIT",
+  "sideEffects": false,
+  "dependencies": {
+    "@microsoft/fetch-event-source": "^2.0.1",
+    "ofetch": "^1.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^7.0.0"
+  }
 }

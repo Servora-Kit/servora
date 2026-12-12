@@ -215,6 +215,9 @@ func (w *watcher) notify(data string) {
 }
 
 func (w *watcher) Next() ([]*kconfig.KeyValue, error) {
+	if err := w.ctx.Err(); err != nil {
+		return nil, err
+	}
 	select {
 	case <-w.ctx.Done():
 		return nil, w.ctx.Err()

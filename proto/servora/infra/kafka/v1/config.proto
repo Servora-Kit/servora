@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package servora.infra.kafka.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
+import "servora/security/tls/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/kafka/v1;kafkapb";
+
+// Kafka 定义 Kafka 客户端连接、生产确认与消费组配置（对应顶层 kafka 配置段）。
+message Kafka {
+  option (servora.conf.v1.section) = true;
+
+  // Broker 种子节点地址列表（至少包含 1 个地址）。
+  repeated string brokers = 1 [(buf.validate.field).repeated.min_items = 1];
+  // 客户端标识（可选）。
+  string client_id = 2;
+  // 消费者组名称（作为消费者启动时使用）。
+  string consumer_group = 3;
+  // 生产写入确认级别（0: 不等待确认，1: Leader 确认，-1: ISR 全部确认）。
+  int32 required_acks = 4;
+  // 最大重试次数（默认 3）。
+  optional int32 retry_max = 5 [(servora.conf.v1.field) = {default: "3"}];
+  // 重试退避间隔。
+  google.protobuf.Duration retry_backoff = 6;
+  // 建连超时时间。
+  google.protobuf.Duration dial_timeout = 7;
+  // 读请求超时时间。
+  google.protobuf.Duration read_timeout = 8;
+  // 写请求超时时间。
+  google.protobuf.Duration write_timeout = 9;
+  // 消息压缩算法（none / gzip / snappy / lz4 / zstd，默认 none）。
+  optional string compression = 10 [(servora.conf.v1.field) = {default: "none"}];
+  // 可选 TLS 传输加密配置。
+  servora.security.tls.v1.TLS tls = 11;
+
+  // SASL 定义 Kafka SASL 身份认证参数。
+  message SASL {
+    // 认证机制（如 PLAIN、SCRAM-SHA-256、SCRAM-SHA-512）。
+    string mechanism = 1;
+    // SASL 用户名。
+    string username = 2;
+    // SASL 密码（日志自动脱敏）。
+    string password = 3 [(servora.redact.v3.value).string = ""];
+  }
+  // 可选 SASL 认证配置。
+  SASL sasl = 12;
+}

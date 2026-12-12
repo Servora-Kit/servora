@@ -12,7 +12,7 @@ import (
 	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	tlsv1 "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
-	"github.com/Servora-Kit/servora/cmd/internal/plugintest"
+	"github.com/Servora-Kit/servora/codegen/plugintest"
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"

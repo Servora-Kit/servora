@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package servora.infra.openfga.v1;
+
+import "buf/validate/validate.proto";
+import "servora/conf/v1/annotations.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/openfga/v1;openfgaconfpb";
+
+// OpenFGA 定义 OpenFGA 授权引擎客户端连接配置（对应顶层 openfga 配置段）。
+message OpenFGA {
+  option (servora.conf.v1.section) = true;
+  option (servora.conf.v1.section_key) = "openfga";
+  option (buf.validate.message).cel = {
+    id: "openfga.store_target_required"
+    message: "store_id or store_name is required"
+    expression: "(has(this.store_id) && size(this.store_id) > 0) || size(this.store_name) > 0"
+  };
+
+  // OpenFGA HTTP API 根地址（必填且非空）。
+  optional string api_url = 1 [
+    (servora.conf.v1.field) = {required: true},
+    (buf.validate.field).string.min_len = 1
+  ];
+  // 目标 Store ID（与 store_name 至少提供一个；若同时提供则优先使用非空 store_id）。
+  optional string store_id = 2;
+  // 可选固定授权模型 ID；留空时由 OpenFGA 使用最新模型或由启动时自动解析。
+  string model_id = 3;
+  // 可选 Bearer API 访问令牌。
+  string api_token = 4;
+  // 目标 Store 名称（当 store_id 未指定时按名称动态解析唯一 Store）。
+  string store_name = 5;
+}

@@ -1,14 +1,14 @@
 # Servora
 
-Proto contract 驱动的模块化 Go 微服务与独立应用框架，由纯净核心根 `go.mod`（`bootstrap/`、`config/`、`transport/`、`obs/`、`security/tls/`、`cmd/`、`api/go/`）、按职责拆分的独立子 `go.mod`（`wire/`、`infra/{k8s,etcd,consul,nacos}`、`config/{etcd,consul,nacos}`、`registry/{k8s,etcd,consul,nacos}`）、公开源 Proto（`proto/`）以及前端共享包（`web/`）组成。
+Proto contract 驱动的模块化 Go 微服务与独立应用框架，由纯净核心根 `go.mod`（`bootstrap/`、`config/`、`codegen/`、`crud/`、`infra/cache/`、`transport/`、`obs/`、`security/{tls,loopback,authz}/`、`cmd/`、`api/go/`）、25 个按职责拆分的独立子 `go.mod`（`wire/`、`security/{jwt,session,session/postgres}`、`infra/{k8s,etcd,consul,nacos,entgo,gorm,redis,cache/redis,kafka,openfga,clickhouse,meilisearch,s3}`、`config/{etcd,consul,nacos}`、`registry/{k8s,etcd,consul,nacos}`、`transport/server/kafka`）、公开源 Proto（`proto/`）以及前端共享单包（`web/packages/proto-utils/`）组成。
 
 ## 模块约束
 
-- **核心根模块纯净与 DI 中立**：根 `go.mod` 严禁引入重型治理/基础设施 SDK（如 `k8s.io/*`、`etcd`、`consul`、`nacos`）及特定 DI 框架（如 `github.com/google/wire`），亦不维护任何 `init()` 全局可变驱动表；远端配置源与注册中心统一通过显式 `Option`（`bootstrap.WithConfigSource`、`bootstrap.WithRegistry`、`config.WithRemoteSource`）按需注入，未传驱动但配置对应段时必须立即报错。
-- **独立子模块与锁版本管理**：可选 Google Wire 桥接（`wire/`）、底层共享客户端（`infra/<backend>/`）、远端配置源驱动（`config/<backend>/`）及注册发现合一驱动（`registry/<backend>/`）各自拥有独立 `go.mod` 与仓内相对路径 `replace`，同仓 `require` 版本统一锁版本对齐（通过 `just sync-version vX.Y.Z` 与 `just verify-versions` 维护）；`nacos` 体系仅使用 `nacos-sdk-go/v2`。
+- **核心根模块纯净、DI 中立与零业务 `Actor`**：根 `go.mod` 严禁引入重型治理/基础设施/密码学 SDK（如 `k8s.io/*`、`etcd`、`consul`、`nacos`、`entgo`、`gorm`、`redis`、`franz-go`、`openfga`、`clickhouse`、`aws-sdk-go-v2`、`scs`、`argon2id`、`golang-jwt`）及特定 DI 框架（如 `github.com/google/wire`），不引入业务层身份模型（`Actor`），亦不维护任何 `init()` 全局可变驱动表；`security/` 根目录作为纯领域分组目录保持零 `.go` 文件；远端配置源与注册中心统一通过显式 `Option`（`bootstrap.WithConfigSource`、`bootstrap.WithRegistry`、`config.WithRemoteSource`）按需注入，未传驱动但配置对应段时必须立即报错。
+- **独立子模块与锁版本管理**：可选 Google Wire 桥接（`wire/`）、令牌与会话存储（`security/*`）、基础设施客户端与 ORM 适配（`infra/*`）、消息消费服务（`transport/server/kafka`）、远端配置源驱动（`config/*`）及注册发现合一驱动（`registry/*`）各自拥有独立 `go.mod`。存在仓内依赖的子模块通过相对路径 `replace` 与统一锁版本 `require` 对齐，纯叶子子模块（如 `infra/gorm`）保持零仓内依赖（统一通过 `just sync-version vX.Y.Z` 与 `just verify-versions` 维护）；`nacos` 体系仅使用 `nacos-sdk-go/v2`。
 - **`security/tls` 归口**：服务端与客户端 TLS 配置统一经 `security/tls` 构造 `*crypto/tls.Config`，`transport/`、`obs/`、`infra/*` 等调用方直接消费其结果，默认最低版本维持 TLS 1.2。
 - **公共 Proto 与生成产物分家**：`proto/servora/<domain>/v1/` 存放框架级公开源 Proto（配置类型 Proto 统一使用中文注释），所有 Buf 配置集中于仓库根目录（`buf.yaml`、`buf.lock`、`buf.*.gen.yaml`）。Go 生成产物输出至 `api/go/`（归属根 `go.mod`），TypeScript 生成产物输出至 `web/packages/proto-utils/src/gen/`，统一经 `just gen` 更新。
-- **`@servora/proto-utils`**：`web/packages/proto-utils/` 保持框架中立，仅承载跨业务复用的传输契约、Kratos 兼容错误合同（`{ code, reason, message, metadata? }`）与内建 Proto TypeScript 类型；HTTP client、认证、重试及前端框架适配由业务仓实现。
+- **`@servora/proto-utils`**：`web/packages/proto-utils/` 保持框架中立单包与单职责文件组织（`src/transport.ts`、`src/errors/{api-error,kratos,classify}.ts`、`src/client/{http,stream,sse,websocket}.ts`、`src/crud/{resource-name,field-mask,filter,order-by,pagination}.ts`），公开 `.` / `./client`、`./transport`、`./errors`、`./crud`、`./proto/*` 与 `./error-reasons/*`；不包含任何特定前端框架绑定、页面路由或业务身份文案。
 
 ## Proto 规范
 

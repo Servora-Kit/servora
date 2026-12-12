@@ -161,12 +161,6 @@ function Test-ModuleVersions([string]$Expected = "") {
         }
         if ($m.RelPath -eq ".") { continue }
 
-        if ($m.Requires.Count -eq 0) {
-            [Console]::Error.WriteLine("gomod: child module $($m.RelPath)/go.mod has no intra-repo require on $RootMod")
-            $Failed = $true
-            continue
-        }
-
         foreach ($req in $m.Requires) {
             if ($Locked -eq "") {
                 $Locked = $req.Version

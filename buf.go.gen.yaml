@@ -40,6 +40,26 @@ plugins:
       - lang=go
 
   # ==================== Servora custom plugins ====================
+  # 根据 Proto 注解生成 RPC AuthN 规则表
+  - local: ["go", "tool", "protoc-gen-servora-authn"]
+    out: api/go
+    opt: paths=source_relative
+
+  # 根据 Proto 注解生成 RPC AuthZ 规则表
+  - local: ["go", "tool", "protoc-gen-servora-authz"]
+    out: api/go
+    opt: paths=source_relative
+
+  # 根据 Proto 注解生成 RPC Audit 规则表
+  - local: ["go", "tool", "protoc-gen-servora-audit"]
+    out: api/go
+    opt: paths=source_relative
+
+  # 根据 google.api.resource 注解生成类型化 CRUD 描述符、字段路径与资源名解析器
+  - local: ["go", "tool", "protoc-gen-servora-crud"]
+    out: api/go
+    opt: paths=source_relative
+
   # 根据 Proto 注解生成唯一的 Apply 配置处理方法
   - local: ["go", "tool", "protoc-gen-servora-conf"]
     out: api/go

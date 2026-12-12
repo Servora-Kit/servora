@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package servora.infra.redis.v1;
+
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/security/tls/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/redis/v1;redispb";
+
+// Redis 定义通用 Redis 客户端连接配置（对应顶层 redis 配置段）。
+message Redis {
+  option (servora.conf.v1.section) = true;
+
+  // 网络协议类型（如 tcp 或 unix，留空时默认 tcp）。
+  string network = 1;
+  // Redis 服务地址（如 "127.0.0.1:6379"）。
+  string addr = 2;
+  // Redis ACL 用户名（可选）。
+  string user_name = 3;
+  // Redis 认证密码（可选）。
+  string password = 4;
+  // 逻辑数据库编号（默认 0）。
+  int32 db = 5;
+  // 建连超时时间（默认 5s）。
+  google.protobuf.Duration dial_timeout = 6 [(servora.conf.v1.field) = {default: "5s"}];
+  // 读操作超时时间（默认 3s）。
+  google.protobuf.Duration read_timeout = 7 [(servora.conf.v1.field) = {default: "3s"}];
+  // 写操作超时时间（默认 3s）。
+  google.protobuf.Duration write_timeout = 8 [(servora.conf.v1.field) = {default: "3s"}];
+  // 可选 TLS 传输加密配置。
+  servora.security.tls.v1.TLS tls = 9;
+}

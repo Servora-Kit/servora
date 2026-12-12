@@ -174,3 +174,48 @@ func TestDialer_ValidationAndFailedDialNotCached(t *testing.T) {
 		}
 	}
 }
+
+func TestDialClient(t *testing.T) {
+	if _, err := clgrpc.DialClient(nil, "iam.service", healthpb.NewHealthClient); err == nil {
+		t.Fatal("DialClient(nil dialer) succeeded, want error")
+	}
+
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	srv := gogrpc.NewServer()
+	hs := health.NewServer()
+	hs.SetServingStatus("iam", healthpb.HealthCheckResponse_SERVING)
+	healthpb.RegisterHealthServer(srv, hs)
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	dialer, cleanup, err := clgrpc.NewDialer(clgrpc.WithConfig(&clientv1.Client{
+		Services: []*clientv1.Client_Service{
+			{
+				Name: "iam.service",
+				Endpoints: []*clientv1.Client_Endpoint{
+					{Protocol: "grpc", Endpoint: lis.Addr().String()},
+				},
+			},
+		},
+	}))
+	if err != nil {
+		t.Fatalf("NewDialer: %v", err)
+	}
+	defer cleanup()
+
+	if _, err := clgrpc.DialClient[healthpb.HealthClient](dialer, "iam.service", nil); err == nil {
+		t.Fatal("DialClient(nil constructor) succeeded, want error")
+	}
+
+	client, err := clgrpc.DialClient(dialer, "iam.service", healthpb.NewHealthClient)
+	if err != nil {
+		t.Fatalf("DialClient: %v", err)
+	}
+	resp, err := client.Check(t.Context(), &healthpb.HealthCheckRequest{Service: "iam"})
+	if err != nil || resp.GetStatus() != healthpb.HealthCheckResponse_SERVING {
+		t.Fatalf("Health.Check via DialClient = %v, %v", resp, err)
+	}
+}

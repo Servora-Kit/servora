@@ -10,6 +10,8 @@ import (
 
 	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
 	etcdcfgv1 "github.com/Servora-Kit/servora/api/go/servora/config/etcd/v1"
+	clickhousev1 "github.com/Servora-Kit/servora/api/go/servora/infra/clickhouse/v1"
+	openfgav1 "github.com/Servora-Kit/servora/api/go/servora/infra/openfga/v1"
 	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	apidocsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/apidocs/v1"
 	corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
@@ -266,6 +268,12 @@ func TestScan_SectionKeysMissingAndErrors(t *testing.T) {
 	}
 	if got := sectionKey(&obsv1.Observability{}); got != "obs" {
 		t.Fatalf("sectionKey(Observability) = %q, want obs", got)
+	}
+	if got := sectionKey(&openfgav1.OpenFGA{}); got != "openfga" {
+		t.Fatalf("sectionKey(OpenFGA) = %q, want openfga", got)
+	}
+	if got := sectionKey(&clickhousev1.ClickHouse{}); got != "clickhouse" {
+		t.Fatalf("sectionKey(ClickHouse) = %q, want clickhouse", got)
 	}
 
 	if err := Scan(nil); err == nil || !strings.Contains(err.Error(), "nil config") {

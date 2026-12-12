@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package servora.infra.mail.v1;
+
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/mail/v1;mailpb";
+
+// Mail 定义通用邮件发送配置契约（对应顶层 mail 配置段，具体发送逻辑由消费应用承载）。
+message Mail {
+  option (servora.conf.v1.section) = true;
+
+  // SMTP 服务器连接参数。
+  SMTP smtp = 1;
+  // 默认发件人标识。
+  MailFrom from = 2;
+}
+
+// SMTP 定义邮件传输协议服务器连接配置。
+message SMTP {
+  // SMTP 主机地址。
+  string host = 1;
+  // SMTP 端口号（默认 587）。
+  optional int32 port = 2 [(servora.conf.v1.field) = {default: "587"}];
+  // SMTP 认证用户名。
+  string username = 3;
+  // SMTP 认证密码。
+  string password = 4;
+  // 是否启用隐式 TLS / STARTTLS 加密。
+  bool tls = 5;
+  // 是否跳过服务端 TLS 证书校验（仅限受控测试环境）。
+  bool skip_verify_ssl = 6;
+  // 单封邮件发送超时时间。
+  google.protobuf.Duration send_timeout = 7;
+}
+
+// MailFrom 定义发件人邮箱地址与显示名称。
+message MailFrom {
+  // 发件人邮箱地址。
+  string address = 1;
+  // 发件人显示名称。
+  string name = 2;
+}

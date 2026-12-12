@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package servora.security.authn.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/security/authn/v1;authnpb";
+
+// AuthnMode 定义 RPC 方法的身份认证要求模式。
+enum AuthnMode {
+  AUTHN_MODE_UNSPECIFIED = 0;
+  AUTHN_MODE_PUBLIC = 1;
+  AUTHN_MODE_REQUIRED = 2;
+}
+
+// AuthnRule 声明单个 RPC 或服务默认的认证规则。
+message AuthnRule {
+  AuthnMode mode = 1;
+}
+
+extend google.protobuf.MethodOptions {
+  AuthnRule rule = 50300;
+}
+
+extend google.protobuf.ServiceOptions {
+  AuthnRule service_default = 50301;
+}

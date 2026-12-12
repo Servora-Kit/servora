@@ -153,7 +153,8 @@ Servora 核心根模块保持纯净零治理 SDK 依赖与 DI 框架中立；服
 |---|---|
 | 服务注册与发现 | `registry/k8s` / `registry/etcd` / `registry/consul` / `registry/nacos` |
 | 远端配置中心 | `config/etcd` / `config/consul` / `config/nacos`（纯 `nacos-sdk-go/v2`） |
-| 共享底层客户端 | `infra/k8s` / `infra/etcd` / `infra/consul` / `infra/nacos` |
+| 共享底层客户端与存储驱动 | `infra/k8s` / `infra/etcd` / `infra/consul` / `infra/nacos` / `infra/entgo` / `infra/gorm` / `infra/redis` / `infra/cache/redis` / `infra/kafka` / `infra/openfga` / `infra/clickhouse` / `infra/meilisearch` / `infra/s3` |
+| 令牌、会话与消息消费 | `security/jwt` / `security/session` / `security/session/postgres` / `transport/server/kafka` |
 | Google Wire 桥接（可选） | `wire`（`svrwire.ProviderSet`） |
 
 配置中心通过 `bootstrap.WithConfigSource(...)` / `config.WithRemoteSource(...)` 显式挂载，注册中心通过 `bootstrap.WithRegistry(...)` 显式挂载；若 YAML 中配置了对应段但未在代码中注入驱动，启动期立即报错拒绝静默忽略。

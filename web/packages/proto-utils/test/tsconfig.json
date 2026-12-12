@@ -1,12 +1,19 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2024",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": false
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
   },
-  "files": ["./transport.types.ts"]
+  "include": [
+    "./*.ts",
+    "./fixtures/*.ts"
+  ]
 }

@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package servora.crud.v1;
+
+import "servora/errors/v1/errors.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/crud/v1;crudpb";
+
+// CrudErrorReason 定义 CRUD 框架层自身的标准错误原因枚举。
+// 存储事实（如记录不存在、唯一冲突、并发令牌失配）与业务规则错误应由应用领域自身定义。
+enum CrudErrorReason {
+  option (servora.errors.v1.default_code) = 500;
+
+  CRUD_ERROR_REASON_UNSPECIFIED = 0;
+
+  // 资源名或父资源名不匹配声明的资源模板。
+  CRUD_ERROR_REASON_INVALID_RESOURCE_NAME = 1 [(servora.errors.v1.code) = 400];
+  // 分页令牌无法解码或与当前查询上下文不匹配。
+  CRUD_ERROR_REASON_INVALID_PAGE_TOKEN = 2 [(servora.errors.v1.code) = 400];
+  // 过滤表达式语法非法、包含未开放字段或超出复杂度限制。
+  CRUD_ERROR_REASON_INVALID_FILTER = 3 [(servora.errors.v1.code) = 400];
+  // 排序表达式语法非法、包含未开放字段或超出项数限制。
+  CRUD_ERROR_REASON_INVALID_ORDER_BY = 4 [(servora.errors.v1.code) = 400];
+  // 更新字段掩码包含未知、只读、重叠或不支持的路径。
+  CRUD_ERROR_REASON_INVALID_FIELD_MASK = 5 [(servora.errors.v1.code) = 400];
+  // 请求字段值违反 CRUD 生命周期约束（如必填缺失或不可变字段被修改）。
+  CRUD_ERROR_REASON_INVALID_FIELD_VALUE = 6 [(servora.errors.v1.code) = 400];
+
+  // CRUD 框架内部不变量被破坏。
+  CRUD_ERROR_REASON_INTERNAL = 7 [(servora.errors.v1.code) = 500];
+}

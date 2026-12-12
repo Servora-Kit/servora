@@ -12,7 +12,7 @@ import (
 
 	validate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	confv1 "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
-	"github.com/Servora-Kit/servora/cmd/internal/protoreach"
+	"github.com/Servora-Kit/servora/codegen/protoreach"
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"

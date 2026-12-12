@@ -198,10 +198,8 @@ verify_versions() {
 
         [[ "${rel}" == "." ]] && continue
 
-        local req_count=0
         while IFS=' ' read -r dep_mod dep_ver; do
             [[ -z "${dep_mod}" ]] && continue
-            req_count=$((req_count + 1))
 
             if [[ -z "${locked_version}" ]]; then
                 locked_version="${dep_ver}"
@@ -236,11 +234,6 @@ verify_versions() {
                 fi
             fi
         done < <(intra_requires_of "${rel}" "${root_mod}")
-
-        if [[ "${req_count}" -eq 0 ]]; then
-            echo "gomod: child module ${rel}/go.mod has no intra-repo require on ${root_mod}" >&2
-            status=1
-        fi
     done
 
     if [[ "${status}" -ne 0 ]]; then

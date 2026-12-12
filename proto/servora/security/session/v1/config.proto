@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package servora.security.session.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/security/session/v1;sessionv1";
+
+// Session 定义应用独立的 HTTP 会话配置（对应顶层 session 配置段，持久化存储由应用注入）。
+message Session {
+  option (servora.conf.v1.section) = true;
+
+  // 会话绝对存活时长（默认 24h）。
+  google.protobuf.Duration lifetime = 1 [(servora.conf.v1.field) = {default: "24h"}];
+  // 会话空闲过期时长；未设置或为 0 时不启用空闲超时。
+  google.protobuf.Duration idle_timeout = 2;
+  // 会话 Cookie 属性配置（必填）。
+  Cookie cookie = 3 [(servora.conf.v1.field) = {required: true}];
+}
+
+// Cookie 定义会话标识 Cookie 属性，由各应用显式指定名称以避免跨应用隐式串用。
+message Cookie {
+  // Cookie 名称（必填且非空）。
+  optional string name = 1 [
+    (servora.conf.v1.field) = {required: true},
+    (buf.validate.field).string.min_len = 1
+  ];
+  // Cookie 生效路径（默认 "/"）。
+  optional string path = 2 [(servora.conf.v1.field) = {default: "/"}];
+  // Cookie 作用域域名；留空时仅绑定当前主机。
+  string domain = 3;
+  // 是否启用 Secure 属性；省略时默认为 true，显式设为 false 时由运行时按安全选项校验。
+  optional bool secure = 4;
+  // 是否启用 HttpOnly 属性；省略时默认为 true。
+  optional bool http_only = 5;
+  // SameSite 策略（支持 "lax"、"strict"、"none"，默认 "lax"）。
+  optional string same_site = 6 [(servora.conf.v1.field) = {default: "lax"}];
+  // 关闭浏览器后是否持久化保留会话 Cookie。
+  optional bool persist = 7;
+}

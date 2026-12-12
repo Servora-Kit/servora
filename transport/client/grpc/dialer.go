@@ -169,3 +169,23 @@ func (d *Dialer) Close() error {
 	}
 	return errors.Join(errs...)
 }
+
+// DialClient 通过 dialer 拨号连接 serviceName 并构造强类型 Protobuf gRPC 客户端。
+func DialClient[T any](
+	dialer *Dialer,
+	serviceName string,
+	newClient func(gogrpc.ClientConnInterface) T,
+) (T, error) {
+	var zero T
+	if dialer == nil {
+		return zero, fmt.Errorf("dial %s: grpc dialer is nil", serviceName)
+	}
+	if newClient == nil {
+		return zero, fmt.Errorf("dial %s: grpc client constructor is nil", serviceName)
+	}
+	conn, err := dialer.Dial(context.Background(), serviceName)
+	if err != nil {
+		return zero, err
+	}
+	return newClient(conn), nil
+}

@@ -7,7 +7,11 @@ toolchain go1.27.5
 tool (
 	github.com/Servora-Kit/servora/cmd/protoc-gen-go-errors
 	github.com/Servora-Kit/servora/cmd/protoc-gen-redact
+	github.com/Servora-Kit/servora/cmd/protoc-gen-servora-audit
+	github.com/Servora-Kit/servora/cmd/protoc-gen-servora-authn
+	github.com/Servora-Kit/servora/cmd/protoc-gen-servora-authz
 	github.com/Servora-Kit/servora/cmd/protoc-gen-servora-conf
+	github.com/Servora-Kit/servora/cmd/protoc-gen-servora-crud
 	github.com/Servora-Kit/servora/cmd/protoc-gen-typescript-http
 	github.com/envoyproxy/protoc-gen-validate
 	github.com/go-kratos/kratos/cmd/protoc-gen-go-http/v3
@@ -23,10 +27,13 @@ require (
 	github.com/go-kratos/kratos/contrib/middleware/validate/v3 v3.0.0-20261123032133-56cfd65deee9
 	github.com/go-kratos/kratos/contrib/otel/v3 v3.0.0-20261123032133-56cfd65deee9
 	github.com/go-kratos/kratos/v3 v3.0.0
+	github.com/google/uuid v1.6.0
+	github.com/jinzhu/copier v0.4.0
 	github.com/lyft/protoc-gen-star/v2 v2.0.4
 	github.com/prometheus/client_golang v1.25.0
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
+	go.einride.tech/aip v0.87.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.0
 	go.opentelemetry.io/contrib/instrumentation/runtime v0.72.0
 	go.opentelemetry.io/otel v1.47.0
@@ -44,6 +51,7 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
 	go.opentelemetry.io/proto/otlp v1.11.1
+	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.48.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20261201194521-28d205f37f71
 	google.golang.org/grpc v1.85.0
@@ -64,7 +72,6 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-playground/form/v4 v4.3.0 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/gorilla/mux v1.8.1 // indirect
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.31.0 // indirect
@@ -84,7 +91,6 @@ require (
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
 	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
-	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect

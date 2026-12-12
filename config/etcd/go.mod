@@ -5,8 +5,8 @@ go 1.27.3
 toolchain go1.27.4
 
 require (
-	github.com/Servora-Kit/servora v0.15.0
-	github.com/Servora-Kit/servora/infra/etcd v0.15.0
+	github.com/Servora-Kit/servora v0.16.0
+	github.com/Servora-Kit/servora/infra/etcd v0.16.0
 	github.com/go-kratos/kratos/v3 v3.0.0
 	go.etcd.io/etcd/client/v3 v3.7.4
 	google.golang.org/protobuf v1.36.12

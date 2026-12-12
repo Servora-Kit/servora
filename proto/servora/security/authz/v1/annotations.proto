@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package servora.security.authz.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/security/authz/v1;authzpb";
+
+// AuthzMode 定义 RPC 方法的访问授权要求模式。
+enum AuthzMode {
+  AUTHZ_MODE_UNSPECIFIED = 0;
+  AUTHZ_MODE_NONE = 1;
+  AUTHZ_MODE_REQUIRED = 2;
+}
+
+// ResourceNameTarget 从请求中的 AIP-122 资源名字段提取授权引擎所需的裸资源标识。
+message ResourceNameTarget {
+  // 请求消息上的点分 Protobuf 字段路径（终点字段必须为单值 string）。
+  string field = 1;
+  // AIP-122 相对资源名模板（如 "projects/{project}/locations/{location}/services/{service}"）。
+  string pattern = 2;
+  // 模板中待提取为裸资源标识的变量名（如 "project"）；单变量模板可省略并由代码生成期自动固化，多变量模板必填。
+  string variable = 3;
+}
+
+// AuthzRule 声明单个 RPC 或服务默认的授权规则。
+message AuthzRule {
+  AuthzMode mode = 1;
+  string action = 2;
+  string resource_type = 3;
+
+  oneof target {
+    string resource_id = 4;
+    string resource_id_field = 5;
+    ResourceNameTarget resource_name = 6;
+  }
+}
+
+extend google.protobuf.MethodOptions {
+  AuthzRule rule = 50200;
+}
+
+extend google.protobuf.ServiceOptions {
+  AuthzRule service_default = 50201;
+}

@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package servora.infra.s3.v1;
+
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/s3/v1;s3pb";
+
+// S3 定义兼容 S3 协议的对象存储客户端配置（对应顶层 s3 配置段，支持 RustFS / AWS S3 / Cloudflare R2 等）。
+message S3 {
+  option (servora.conf.v1.section) = true;
+
+  // 服务端内部访问的对象存储 API 端点地址。
+  string endpoint = 1;
+  // 面向浏览器或外部客户端生成预签名 URL 与公开读取链接的外部端点地址；留空时回退使用 endpoint。
+  string public_endpoint = 2;
+  // 存储区域标识（默认 "us-east-1"）。
+  optional string region = 3 [(servora.conf.v1.field) = {default: "us-east-1"}];
+  // 访问密钥 ID（Access Key ID）。
+  string access_key_id = 4;
+  // 秘密访问密钥（Secret Access Key，日志自动脱敏）。
+  string secret_access_key = 5 [(servora.redact.v3.value).string = ""];
+  // 默认操作的 Bucket 名称。
+  string bucket = 6;
+  // 是否启用路径风格寻址（Path-Style，自建对象存储默认 true）。
+  optional bool use_path_style = 7 [(servora.conf.v1.field) = {default: "true"}];
+  // 单次对象存储操作超时时间（默认 15s）。
+  google.protobuf.Duration timeout = 8 [(servora.conf.v1.field) = {default: "15s"}];
+}

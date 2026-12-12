@@ -6,7 +6,7 @@ import {
   isKratosReason,
   parseKratosError,
   parseKratosErrorBody,
-} from "../dist/errors.js";
+} from "@servora/proto-utils/errors";
 
 const validBody = {
   code: 404,
@@ -111,12 +111,12 @@ test("parseKratosError only maps HTTP errors and matches reasons exactly", () =>
 
 test('removed subpaths are not exported', async () => {
   const removed = [
-    '@servora/proto-utils/client',
     '@servora/proto-utils/client/request',
     '@servora/proto-utils/client/errors',
     '@servora/proto-utils/request',
-    '@servora/proto-utils/crud',
-    '@servora/proto-utils/error-reasons/servora/crud/v1/errors',
+    '@servora/proto-utils/lro',
+    '@servora/proto-utils/dist/gen/servora/crud/v1/errors.errors.js',
+    '@servora/proto-utils/src/gen/servora/crud/v1/errors.errors.ts',
   ]
 
   for (const specifier of removed) {

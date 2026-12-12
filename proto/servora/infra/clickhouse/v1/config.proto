@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package servora.infra.clickhouse.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/security/tls/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/clickhouse/v1;clickhousepb";
+
+// ClickHouse 定义 ClickHouse 原生协议客户端连接池配置（对应顶层 clickhouse 配置段）。
+message ClickHouse {
+  option (servora.conf.v1.section) = true;
+  option (servora.conf.v1.section_key) = "clickhouse";
+
+  // ClickHouse 节点地址列表（至少包含 1 个 host:port）。
+  repeated string addrs = 1 [(buf.validate.field).repeated.min_items = 1];
+  // 默认连接的数据库名称。
+  string database = 2;
+  // 登录用户名。
+  string username = 3;
+  // 登录密码。
+  string password = 4;
+  // 建连超时时间（默认 10s）。
+  google.protobuf.Duration dial_timeout = 5 [(servora.conf.v1.field) = {default: "10s"}];
+  // 查询读取超时时间（默认 30s）。
+  google.protobuf.Duration read_timeout = 6 [(servora.conf.v1.field) = {default: "30s"}];
+  // 最大打开连接数（默认 10）。
+  optional int32 max_open_conns = 7 [(servora.conf.v1.field) = {default: "10"}];
+  // 最大空闲连接数（默认 5）。
+  optional int32 max_idle_conns = 8 [(servora.conf.v1.field) = {default: "5"}];
+  // 单条连接最大复用时长（默认 5m）。
+  google.protobuf.Duration conn_max_lifetime = 9 [(servora.conf.v1.field) = {default: "5m"}];
+  // 可选 TLS 传输加密配置。
+  servora.security.tls.v1.TLS tls = 10;
+  // 传输压缩算法（none / lz4 / zstd，默认 none）。
+  optional string compression = 11 [(servora.conf.v1.field) = {default: "none"}];
+}

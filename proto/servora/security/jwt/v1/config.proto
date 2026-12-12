@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package servora.security.jwt.v1;
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/security/jwt/v1;jwtv1";
+
+// JWKS 定义受信任的远端 JSON Web Key Set 公钥端点配置。
+message JWKS {
+  // 远端 JWKS 文档地址（支持 HTTPS 或本地回环 HTTP 地址）。
+  string uri = 1;
+}
+
+// VerificationKey 定义 JWT 验签器信任的单个静态公钥配置。
+message VerificationKey {
+  // 可选密钥标识（kid）；非空时按 JWT Header kid 精确匹配。
+  string kid = 1;
+
+  // 公钥来源（内联 PEM 文本或本地文件路径二选一）。
+  oneof source {
+    // 内联 PEM 编码公钥文本。
+    string public_key_pem = 2;
+    // 本地 PEM 编码公钥文件路径。
+    string public_key_path = 3;
+  }
+}
