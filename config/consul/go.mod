@@ -5,8 +5,8 @@ go 1.27.3
 toolchain go1.27.4
 
 require (
-	github.com/Servora-Kit/servora v0.16.0
-	github.com/Servora-Kit/servora/infra/consul v0.16.0
+	github.com/Servora-Kit/servora v0.16.1
+	github.com/Servora-Kit/servora/infra/consul v0.16.1
 	github.com/go-kratos/kratos/contrib/config/consul/v3 v3.0.0-20261123032133-56cfd65deee9
 	github.com/go-kratos/kratos/v3 v3.0.0
 	google.golang.org/protobuf v1.36.12

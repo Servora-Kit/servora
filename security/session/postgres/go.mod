@@ -5,8 +5,8 @@ go 1.27.3
 toolchain go1.27.4
 
 require (
-	github.com/Servora-Kit/servora v0.16.0
-	github.com/Servora-Kit/servora/security/session v0.16.0
+	github.com/Servora-Kit/servora v0.16.1
+	github.com/Servora-Kit/servora/security/session v0.16.1
 	github.com/alexedwards/scs/postgresstore v0.0.0-20261119174900-ed2e92329119
 	github.com/alexedwards/scs/v2 v2.9.0
 	github.com/mattn/go-sqlite3 v1.14.53

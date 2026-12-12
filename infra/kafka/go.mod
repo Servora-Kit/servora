@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.4
 
 require (
-	github.com/Servora-Kit/servora v0.16.0
+	github.com/Servora-Kit/servora v0.16.1
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kmsg v1.15.3
 	github.com/twmb/franz-go/plugin/kotel v1.7.1

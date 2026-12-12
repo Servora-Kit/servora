@@ -33,14 +33,14 @@ Thumbs.db
 *.key
 *.pem
 *.log
-bin/
-logs/
-cache/
+/bin/
+/logs/
+/cache/
 data.db
-examples/
+/examples/
 /server
 /svr
-tmp/
+/tmp/
 
 # Develop tools
 .vscode/

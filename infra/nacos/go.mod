@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.4
 
 require (
-	github.com/Servora-Kit/servora v0.16.0
+	github.com/Servora-Kit/servora v0.16.1
 	github.com/nacos-group/nacos-sdk-go/v2 v2.3.6
 	google.golang.org/protobuf v1.36.12
 )
