@@ -26,6 +26,185 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// RequiredAcks 定义 Kafka 生产写入确认级别。
+type RequiredAcks int32
+
+const (
+	// 未指定（沿用客户端默认 ISR 全部确认）。
+	RequiredAcks_REQUIRED_ACKS_UNSPECIFIED RequiredAcks = 0
+	// 不等待 Broker 确认（acks=0）。
+	RequiredAcks_REQUIRED_ACKS_NONE RequiredAcks = 1
+	// 仅等待 Leader 写入确认（acks=1）。
+	RequiredAcks_REQUIRED_ACKS_LEADER RequiredAcks = 2
+	// 等待全部同步副本确认（acks=-1）。
+	RequiredAcks_REQUIRED_ACKS_ALL RequiredAcks = 3
+)
+
+// Enum value maps for RequiredAcks.
+var (
+	RequiredAcks_name = map[int32]string{
+		0: "REQUIRED_ACKS_UNSPECIFIED",
+		1: "REQUIRED_ACKS_NONE",
+		2: "REQUIRED_ACKS_LEADER",
+		3: "REQUIRED_ACKS_ALL",
+	}
+	RequiredAcks_value = map[string]int32{
+		"REQUIRED_ACKS_UNSPECIFIED": 0,
+		"REQUIRED_ACKS_NONE":        1,
+		"REQUIRED_ACKS_LEADER":      2,
+		"REQUIRED_ACKS_ALL":         3,
+	}
+)
+
+func (x RequiredAcks) Enum() *RequiredAcks {
+	p := new(RequiredAcks)
+	*p = x
+	return p
+}
+
+func (x RequiredAcks) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RequiredAcks) Descriptor() protoreflect.EnumDescriptor {
+	return file_servora_infra_kafka_v1_config_proto_enumTypes[0].Descriptor()
+}
+
+func (RequiredAcks) Type() protoreflect.EnumType {
+	return &file_servora_infra_kafka_v1_config_proto_enumTypes[0]
+}
+
+func (x RequiredAcks) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RequiredAcks.Descriptor instead.
+func (RequiredAcks) EnumDescriptor() ([]byte, []int) {
+	return file_servora_infra_kafka_v1_config_proto_rawDescGZIP(), []int{0}
+}
+
+// Compression 定义 Kafka 生产批次压缩算法。
+type Compression int32
+
+const (
+	// 未指定（默认不启用压缩）。
+	Compression_COMPRESSION_UNSPECIFIED Compression = 0
+	// 显式关闭压缩。
+	Compression_COMPRESSION_NONE Compression = 1
+	// Gzip 压缩。
+	Compression_COMPRESSION_GZIP Compression = 2
+	// Snappy 压缩。
+	Compression_COMPRESSION_SNAPPY Compression = 3
+	// LZ4 压缩。
+	Compression_COMPRESSION_LZ4 Compression = 4
+	// Zstandard 压缩。
+	Compression_COMPRESSION_ZSTD Compression = 5
+)
+
+// Enum value maps for Compression.
+var (
+	Compression_name = map[int32]string{
+		0: "COMPRESSION_UNSPECIFIED",
+		1: "COMPRESSION_NONE",
+		2: "COMPRESSION_GZIP",
+		3: "COMPRESSION_SNAPPY",
+		4: "COMPRESSION_LZ4",
+		5: "COMPRESSION_ZSTD",
+	}
+	Compression_value = map[string]int32{
+		"COMPRESSION_UNSPECIFIED": 0,
+		"COMPRESSION_NONE":        1,
+		"COMPRESSION_GZIP":        2,
+		"COMPRESSION_SNAPPY":      3,
+		"COMPRESSION_LZ4":         4,
+		"COMPRESSION_ZSTD":        5,
+	}
+)
+
+func (x Compression) Enum() *Compression {
+	p := new(Compression)
+	*p = x
+	return p
+}
+
+func (x Compression) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Compression) Descriptor() protoreflect.EnumDescriptor {
+	return file_servora_infra_kafka_v1_config_proto_enumTypes[1].Descriptor()
+}
+
+func (Compression) Type() protoreflect.EnumType {
+	return &file_servora_infra_kafka_v1_config_proto_enumTypes[1]
+}
+
+func (x Compression) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Compression.Descriptor instead.
+func (Compression) EnumDescriptor() ([]byte, []int) {
+	return file_servora_infra_kafka_v1_config_proto_rawDescGZIP(), []int{1}
+}
+
+// Mechanism 定义支持的 SASL 认证机制。
+type Kafka_SASL_Mechanism int32
+
+const (
+	// 未指定。
+	Kafka_SASL_MECHANISM_UNSPECIFIED Kafka_SASL_Mechanism = 0
+	// SASL/PLAIN。
+	Kafka_SASL_MECHANISM_PLAIN Kafka_SASL_Mechanism = 1
+	// SASL/SCRAM-SHA-256。
+	Kafka_SASL_MECHANISM_SCRAM_SHA_256 Kafka_SASL_Mechanism = 2
+	// SASL/SCRAM-SHA-512。
+	Kafka_SASL_MECHANISM_SCRAM_SHA_512 Kafka_SASL_Mechanism = 3
+)
+
+// Enum value maps for Kafka_SASL_Mechanism.
+var (
+	Kafka_SASL_Mechanism_name = map[int32]string{
+		0: "MECHANISM_UNSPECIFIED",
+		1: "MECHANISM_PLAIN",
+		2: "MECHANISM_SCRAM_SHA_256",
+		3: "MECHANISM_SCRAM_SHA_512",
+	}
+	Kafka_SASL_Mechanism_value = map[string]int32{
+		"MECHANISM_UNSPECIFIED":   0,
+		"MECHANISM_PLAIN":         1,
+		"MECHANISM_SCRAM_SHA_256": 2,
+		"MECHANISM_SCRAM_SHA_512": 3,
+	}
+)
+
+func (x Kafka_SASL_Mechanism) Enum() *Kafka_SASL_Mechanism {
+	p := new(Kafka_SASL_Mechanism)
+	*p = x
+	return p
+}
+
+func (x Kafka_SASL_Mechanism) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Kafka_SASL_Mechanism) Descriptor() protoreflect.EnumDescriptor {
+	return file_servora_infra_kafka_v1_config_proto_enumTypes[2].Descriptor()
+}
+
+func (Kafka_SASL_Mechanism) Type() protoreflect.EnumType {
+	return &file_servora_infra_kafka_v1_config_proto_enumTypes[2]
+}
+
+func (x Kafka_SASL_Mechanism) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Kafka_SASL_Mechanism.Descriptor instead.
+func (Kafka_SASL_Mechanism) EnumDescriptor() ([]byte, []int) {
+	return file_servora_infra_kafka_v1_config_proto_rawDescGZIP(), []int{0, 0, 0}
+}
+
 // Kafka 定义 Kafka 客户端连接、生产确认与消费组配置（对应顶层 kafka 配置段）。
 type Kafka struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -35,8 +214,8 @@ type Kafka struct {
 	ClientId string `protobuf:"bytes,2,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
 	// 消费者组名称（作为消费者启动时使用）。
 	ConsumerGroup string `protobuf:"bytes,3,opt,name=consumer_group,json=consumerGroup,proto3" json:"consumer_group,omitempty"`
-	// 生产写入确认级别（0: 不等待确认，1: Leader 确认，-1: ISR 全部确认）。
-	RequiredAcks int32 `protobuf:"varint,4,opt,name=required_acks,json=requiredAcks,proto3" json:"required_acks,omitempty"`
+	// 生产写入确认级别（默认 ISR 全部确认）。
+	RequiredAcks RequiredAcks `protobuf:"varint,4,opt,name=required_acks,json=requiredAcks,proto3,enum=servora.infra.kafka.v1.RequiredAcks" json:"required_acks,omitempty"`
 	// 最大重试次数（默认 3）。
 	RetryMax *int32 `protobuf:"varint,5,opt,name=retry_max,json=retryMax,proto3,oneof" json:"retry_max,omitempty"`
 	// 重试退避间隔。
@@ -47,8 +226,8 @@ type Kafka struct {
 	ReadTimeout *durationpb.Duration `protobuf:"bytes,8,opt,name=read_timeout,json=readTimeout,proto3" json:"read_timeout,omitempty"`
 	// 写请求超时时间。
 	WriteTimeout *durationpb.Duration `protobuf:"bytes,9,opt,name=write_timeout,json=writeTimeout,proto3" json:"write_timeout,omitempty"`
-	// 消息压缩算法（none / gzip / snappy / lz4 / zstd，默认 none）。
-	Compression *string `protobuf:"bytes,10,opt,name=compression,proto3,oneof" json:"compression,omitempty"`
+	// 消息压缩算法（默认不启用压缩）。
+	Compression Compression `protobuf:"varint,10,opt,name=compression,proto3,enum=servora.infra.kafka.v1.Compression" json:"compression,omitempty"`
 	// 可选 TLS 传输加密配置。
 	Tls *v1.TLS `protobuf:"bytes,11,opt,name=tls,proto3" json:"tls,omitempty"`
 	// 可选 SASL 认证配置。
@@ -108,11 +287,11 @@ func (x *Kafka) GetConsumerGroup() string {
 	return ""
 }
 
-func (x *Kafka) GetRequiredAcks() int32 {
+func (x *Kafka) GetRequiredAcks() RequiredAcks {
 	if x != nil {
 		return x.RequiredAcks
 	}
-	return 0
+	return RequiredAcks_REQUIRED_ACKS_UNSPECIFIED
 }
 
 func (x *Kafka) GetRetryMax() int32 {
@@ -150,11 +329,11 @@ func (x *Kafka) GetWriteTimeout() *durationpb.Duration {
 	return nil
 }
 
-func (x *Kafka) GetCompression() string {
-	if x != nil && x.Compression != nil {
-		return *x.Compression
+func (x *Kafka) GetCompression() Compression {
+	if x != nil {
+		return x.Compression
 	}
-	return ""
+	return Compression_COMPRESSION_UNSPECIFIED
 }
 
 func (x *Kafka) GetTls() *v1.TLS {
@@ -174,8 +353,8 @@ func (x *Kafka) GetSasl() *Kafka_SASL {
 // SASL 定义 Kafka SASL 身份认证参数。
 type Kafka_SASL struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 认证机制（如 PLAIN、SCRAM-SHA-256、SCRAM-SHA-512）。
-	Mechanism string `protobuf:"bytes,1,opt,name=mechanism,proto3" json:"mechanism,omitempty"`
+	// 认证机制（配置 sasl 段时必须显式指定）。
+	Mechanism Kafka_SASL_Mechanism `protobuf:"varint,1,opt,name=mechanism,proto3,enum=servora.infra.kafka.v1.Kafka_SASL_Mechanism" json:"mechanism,omitempty"`
 	// SASL 用户名。
 	Username string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
 	// SASL 密码（日志自动脱敏）。
@@ -214,11 +393,11 @@ func (*Kafka_SASL) Descriptor() ([]byte, []int) {
 	return file_servora_infra_kafka_v1_config_proto_rawDescGZIP(), []int{0, 0}
 }
 
-func (x *Kafka_SASL) GetMechanism() string {
+func (x *Kafka_SASL) GetMechanism() Kafka_SASL_Mechanism {
 	if x != nil {
 		return x.Mechanism
 	}
-	return ""
+	return Kafka_SASL_MECHANISM_UNSPECIFIED
 }
 
 func (x *Kafka_SASL) GetUsername() string {
@@ -239,31 +418,46 @@ var File_servora_infra_kafka_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_infra_kafka_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"#servora/infra/kafka/v1/config.proto\x12\x16servora.infra.kafka.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\x1a$servora/security/tls/v1/config.proto\"\xe0\x05\n" +
+	"#servora/infra/kafka/v1/config.proto\x12\x16servora.infra.kafka.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\x1a$servora/security/tls/v1/config.proto\"\xdb\a\n" +
 	"\x05Kafka\x12\"\n" +
 	"\abrokers\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\abrokers\x12\x1b\n" +
 	"\tclient_id\x18\x02 \x01(\tR\bclientId\x12%\n" +
-	"\x0econsumer_group\x18\x03 \x01(\tR\rconsumerGroup\x12#\n" +
-	"\rrequired_acks\x18\x04 \x01(\x05R\frequiredAcks\x12)\n" +
+	"\x0econsumer_group\x18\x03 \x01(\tR\rconsumerGroup\x12S\n" +
+	"\rrequired_acks\x18\x04 \x01(\x0e2$.servora.infra.kafka.v1.RequiredAcksB\b\xbaH\x05\x82\x01\x02\x10\x01R\frequiredAcks\x12)\n" +
 	"\tretry_max\x18\x05 \x01(\x05B\a\x8a\xce\x18\x03\n" +
 	"\x013H\x00R\bretryMax\x88\x01\x01\x12>\n" +
 	"\rretry_backoff\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\fretryBackoff\x12<\n" +
 	"\fdial_timeout\x18\a \x01(\v2\x19.google.protobuf.DurationR\vdialTimeout\x12<\n" +
 	"\fread_timeout\x18\b \x01(\v2\x19.google.protobuf.DurationR\vreadTimeout\x12>\n" +
-	"\rwrite_timeout\x18\t \x01(\v2\x19.google.protobuf.DurationR\fwriteTimeout\x121\n" +
+	"\rwrite_timeout\x18\t \x01(\v2\x19.google.protobuf.DurationR\fwriteTimeout\x12O\n" +
 	"\vcompression\x18\n" +
-	" \x01(\tB\n" +
-	"\x8a\xce\x18\x06\n" +
-	"\x04noneH\x01R\vcompression\x88\x01\x01\x12.\n" +
-	"\x03tls\x18\v \x01(\v2\x1c.servora.security.tls.v1.TLSR\x03tls\x126\n" +
-	"\x04sasl\x18\f \x01(\v2\".servora.infra.kafka.v1.Kafka.SASLR\x04sasl\x1ad\n" +
-	"\x04SASL\x12\x1c\n" +
-	"\tmechanism\x18\x01 \x01(\tR\tmechanism\x12\x1a\n" +
+	" \x01(\x0e2#.servora.infra.kafka.v1.CompressionB\b\xbaH\x05\x82\x01\x02\x10\x01R\vcompression\x12.\n" +
+	"\x03tls\x18\v \x01(\v2\x1c.servora.security.tls.v1.TLSR\x03tls\x12A\n" +
+	"\x04sasl\x18\f \x01(\v2\".servora.infra.kafka.v1.Kafka.SASLB\tڶ\x1a\x05\x9a\x01\x02 \x01R\x04sasl\x1a\x95\x02\n" +
+	"\x04SASL\x12V\n" +
+	"\tmechanism\x18\x01 \x01(\x0e2,.servora.infra.kafka.v1.Kafka.SASL.MechanismB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\tmechanism\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\"\n" +
-	"\bpassword\x18\x03 \x01(\tB\x06ڶ\x1a\x02z\x00R\bpassword:\x04\x80\xce\x18\x01B\f\n" +
+	"\bpassword\x18\x03 \x01(\tB\x06ڶ\x1a\x02z\x00R\bpassword\"u\n" +
+	"\tMechanism\x12\x19\n" +
+	"\x15MECHANISM_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fMECHANISM_PLAIN\x10\x01\x12\x1b\n" +
+	"\x17MECHANISM_SCRAM_SHA_256\x10\x02\x12\x1b\n" +
+	"\x17MECHANISM_SCRAM_SHA_512\x10\x03:\x04\x80\xce\x18\x01B\f\n" +
 	"\n" +
-	"_retry_maxB\x0e\n" +
-	"\f_compressionBFZDgithub.com/Servora-Kit/servora/api/go/servora/infra/kafka/v1;kafkapbb\x06proto3"
+	"_retry_max*v\n" +
+	"\fRequiredAcks\x12\x1d\n" +
+	"\x19REQUIRED_ACKS_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12REQUIRED_ACKS_NONE\x10\x01\x12\x18\n" +
+	"\x14REQUIRED_ACKS_LEADER\x10\x02\x12\x15\n" +
+	"\x11REQUIRED_ACKS_ALL\x10\x03*\x99\x01\n" +
+	"\vCompression\x12\x1b\n" +
+	"\x17COMPRESSION_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10COMPRESSION_NONE\x10\x01\x12\x14\n" +
+	"\x10COMPRESSION_GZIP\x10\x02\x12\x16\n" +
+	"\x12COMPRESSION_SNAPPY\x10\x03\x12\x13\n" +
+	"\x0fCOMPRESSION_LZ4\x10\x04\x12\x14\n" +
+	"\x10COMPRESSION_ZSTD\x10\x05BFZDgithub.com/Servora-Kit/servora/api/go/servora/infra/kafka/v1;kafkapbb\x06proto3"
 
 var (
 	file_servora_infra_kafka_v1_config_proto_rawDescOnce sync.Once
@@ -277,25 +471,32 @@ func file_servora_infra_kafka_v1_config_proto_rawDescGZIP() []byte {
 	return file_servora_infra_kafka_v1_config_proto_rawDescData
 }
 
+var file_servora_infra_kafka_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_servora_infra_kafka_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_servora_infra_kafka_v1_config_proto_goTypes = []any{
-	(*Kafka)(nil),               // 0: servora.infra.kafka.v1.Kafka
-	(*Kafka_SASL)(nil),          // 1: servora.infra.kafka.v1.Kafka.SASL
-	(*durationpb.Duration)(nil), // 2: google.protobuf.Duration
-	(*v1.TLS)(nil),              // 3: servora.security.tls.v1.TLS
+	(RequiredAcks)(0),           // 0: servora.infra.kafka.v1.RequiredAcks
+	(Compression)(0),            // 1: servora.infra.kafka.v1.Compression
+	(Kafka_SASL_Mechanism)(0),   // 2: servora.infra.kafka.v1.Kafka.SASL.Mechanism
+	(*Kafka)(nil),               // 3: servora.infra.kafka.v1.Kafka
+	(*Kafka_SASL)(nil),          // 4: servora.infra.kafka.v1.Kafka.SASL
+	(*durationpb.Duration)(nil), // 5: google.protobuf.Duration
+	(*v1.TLS)(nil),              // 6: servora.security.tls.v1.TLS
 }
 var file_servora_infra_kafka_v1_config_proto_depIdxs = []int32{
-	2, // 0: servora.infra.kafka.v1.Kafka.retry_backoff:type_name -> google.protobuf.Duration
-	2, // 1: servora.infra.kafka.v1.Kafka.dial_timeout:type_name -> google.protobuf.Duration
-	2, // 2: servora.infra.kafka.v1.Kafka.read_timeout:type_name -> google.protobuf.Duration
-	2, // 3: servora.infra.kafka.v1.Kafka.write_timeout:type_name -> google.protobuf.Duration
-	3, // 4: servora.infra.kafka.v1.Kafka.tls:type_name -> servora.security.tls.v1.TLS
-	1, // 5: servora.infra.kafka.v1.Kafka.sasl:type_name -> servora.infra.kafka.v1.Kafka.SASL
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	0, // 0: servora.infra.kafka.v1.Kafka.required_acks:type_name -> servora.infra.kafka.v1.RequiredAcks
+	5, // 1: servora.infra.kafka.v1.Kafka.retry_backoff:type_name -> google.protobuf.Duration
+	5, // 2: servora.infra.kafka.v1.Kafka.dial_timeout:type_name -> google.protobuf.Duration
+	5, // 3: servora.infra.kafka.v1.Kafka.read_timeout:type_name -> google.protobuf.Duration
+	5, // 4: servora.infra.kafka.v1.Kafka.write_timeout:type_name -> google.protobuf.Duration
+	1, // 5: servora.infra.kafka.v1.Kafka.compression:type_name -> servora.infra.kafka.v1.Compression
+	6, // 6: servora.infra.kafka.v1.Kafka.tls:type_name -> servora.security.tls.v1.TLS
+	4, // 7: servora.infra.kafka.v1.Kafka.sasl:type_name -> servora.infra.kafka.v1.Kafka.SASL
+	2, // 8: servora.infra.kafka.v1.Kafka.SASL.mechanism:type_name -> servora.infra.kafka.v1.Kafka.SASL.Mechanism
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	9, // [9:9] is the sub-list for extension type_name
+	9, // [9:9] is the sub-list for extension extendee
+	0, // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_servora_infra_kafka_v1_config_proto_init() }
@@ -309,13 +510,14 @@ func file_servora_infra_kafka_v1_config_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_servora_infra_kafka_v1_config_proto_rawDesc), len(file_servora_infra_kafka_v1_config_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      3,
 			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_servora_infra_kafka_v1_config_proto_goTypes,
 		DependencyIndexes: file_servora_infra_kafka_v1_config_proto_depIdxs,
+		EnumInfos:         file_servora_infra_kafka_v1_config_proto_enumTypes,
 		MessageInfos:      file_servora_infra_kafka_v1_config_proto_msgTypes,
 	}.Build()
 	File_servora_infra_kafka_v1_config_proto = out.File

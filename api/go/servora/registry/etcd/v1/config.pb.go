@@ -10,6 +10,7 @@ import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	v1 "github.com/Servora-Kit/servora/api/go/servora/infra/etcd/v1"
+	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
@@ -111,12 +112,12 @@ var File_servora_registry_etcd_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_registry_etcd_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"%servora/registry/etcd/v1/config.proto\x12\x18servora.registry.etcd.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\"servora/infra/etcd/v1/config.proto\"\xba\x02\n" +
+	"%servora/registry/etcd/v1/config.proto\x12\x18servora.registry.etcd.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\"servora/infra/etcd/v1/config.proto\x1a\x1eservora/redact/v3/redact.proto\"\xc3\x02\n" +
 	"\bRegistry\x12'\n" +
 	"\x06enable\x18\x01 \x01(\bB\n" +
 	"\x8a\xce\x18\x06\n" +
-	"\x04trueH\x00R\x06enable\x88\x01\x01\x12;\n" +
-	"\x06client\x18\x02 \x01(\v2\x1b.servora.infra.etcd.v1.EtcdB\x06\x8a\xce\x18\x02\x10\x01R\x06client\x127\n" +
+	"\x04trueH\x00R\x06enable\x88\x01\x01\x12D\n" +
+	"\x06client\x18\x02 \x01(\v2\x1b.servora.infra.etcd.v1.EtcdB\x0f\x8a\xce\x18\x02\x10\x01ڶ\x1a\x05\x9a\x01\x02 \x01R\x06client\x127\n" +
 	"\tnamespace\x18\x03 \x01(\tB\x14\x8a\xce\x18\x10\n" +
 	"\x0e/microservicesH\x01R\tnamespace\x88\x01\x01\x126\n" +
 	"\x03ttl\x18\x04 \x01(\v2\x19.google.protobuf.DurationB\t\x8a\xce\x18\x05\n" +

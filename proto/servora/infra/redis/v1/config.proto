@@ -4,6 +4,7 @@ package servora.infra.redis.v1;
 
 import "google/protobuf/duration.proto";
 import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
 import "servora/security/tls/v1/config.proto";
 
 option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/redis/v1;redispb";
@@ -12,14 +13,14 @@ option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/redis/v
 message Redis {
   option (servora.conf.v1.section) = true;
 
-  // 网络协议类型（如 tcp 或 unix，留空时默认 tcp）。
+  // 网络协议类型（如 tcp、tcp4、tcp6 或 unix，留空时默认 tcp）。
   string network = 1;
   // Redis 服务地址（如 "127.0.0.1:6379"）。
   string addr = 2;
   // Redis ACL 用户名（可选）。
   string user_name = 3;
-  // Redis 认证密码（可选）。
-  string password = 4;
+  // Redis 认证密码（可选，日志自动脱敏）。
+  string password = 4 [(servora.redact.v3.value).string = ""];
   // 逻辑数据库编号（默认 0）。
   int32 db = 5;
   // 建连超时时间（默认 5s）。

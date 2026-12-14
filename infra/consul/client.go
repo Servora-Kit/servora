@@ -26,13 +26,23 @@ func NewClient(cfg *consulv1.Consul) (*api.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("consul: tls: %w", err)
 	}
+	if tlsCfg != nil && cloned.GetScheme() == consulv1.Scheme_SCHEME_HTTP {
+		return nil, errors.New("consul: cannot enable tls with explicit http scheme")
+	}
 
 	consulCfg := api.DefaultConfig()
 	if addr := cloned.GetAddr(); addr != "" {
 		consulCfg.Address = addr
 	}
-	if scheme := cloned.GetScheme(); scheme != "" {
-		consulCfg.Scheme = scheme
+	switch cloned.GetScheme() {
+	case consulv1.Scheme_SCHEME_HTTP:
+		consulCfg.Scheme = "http"
+	case consulv1.Scheme_SCHEME_HTTPS:
+		consulCfg.Scheme = "https"
+	default:
+		if tlsCfg != nil {
+			consulCfg.Scheme = "https"
+		}
 	}
 	if token := cloned.GetToken(); token != "" {
 		consulCfg.Token = token
@@ -43,11 +53,6 @@ func NewClient(cfg *consulv1.Consul) (*api.Client, error) {
 	consulCfg.WaitTime = cloned.GetTimeout().AsDuration()
 
 	if tlsCfg != nil {
-		if consulCfg.Scheme == "" || consulCfg.Scheme == "http" {
-			if cloned.GetScheme() == "" {
-				consulCfg.Scheme = "https"
-			}
-		}
 		if consulCfg.Transport == nil {
 			consulCfg.Transport = http.DefaultTransport.(*http.Transport).Clone()
 		} else {

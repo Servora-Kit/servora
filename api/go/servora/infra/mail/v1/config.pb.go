@@ -8,6 +8,7 @@ package mailpb
 
 import (
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
+	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
@@ -87,7 +88,7 @@ type SMTP struct {
 	Port *int32 `protobuf:"varint,2,opt,name=port,proto3,oneof" json:"port,omitempty"`
 	// SMTP 认证用户名。
 	Username string `protobuf:"bytes,3,opt,name=username,proto3" json:"username,omitempty"`
-	// SMTP 认证密码。
+	// SMTP 认证密码（日志自动脱敏）。
 	Password string `protobuf:"bytes,4,opt,name=password,proto3" json:"password,omitempty"`
 	// 是否启用隐式 TLS / STARTTLS 加密。
 	Tls bool `protobuf:"varint,5,opt,name=tls,proto3" json:"tls,omitempty"`
@@ -237,16 +238,16 @@ var File_servora_infra_mail_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_infra_mail_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"\"servora/infra/mail/v1/config.proto\x12\x15servora.infra.mail.v1\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\"r\n" +
-	"\x04Mail\x12/\n" +
-	"\x04smtp\x18\x01 \x01(\v2\x1b.servora.infra.mail.v1.SMTPR\x04smtp\x123\n" +
-	"\x04from\x18\x02 \x01(\v2\x1f.servora.infra.mail.v1.MailFromR\x04from:\x04\x80\xce\x18\x01\"\xf7\x01\n" +
+	"\"servora/infra/mail/v1/config.proto\x12\x15servora.infra.mail.v1\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\"}\n" +
+	"\x04Mail\x12:\n" +
+	"\x04smtp\x18\x01 \x01(\v2\x1b.servora.infra.mail.v1.SMTPB\tڶ\x1a\x05\x9a\x01\x02 \x01R\x04smtp\x123\n" +
+	"\x04from\x18\x02 \x01(\v2\x1f.servora.infra.mail.v1.MailFromR\x04from:\x04\x80\xce\x18\x01\"\xff\x01\n" +
 	"\x04SMTP\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\"\n" +
 	"\x04port\x18\x02 \x01(\x05B\t\x8a\xce\x18\x05\n" +
 	"\x03587H\x00R\x04port\x88\x01\x01\x12\x1a\n" +
-	"\busername\x18\x03 \x01(\tR\busername\x12\x1a\n" +
-	"\bpassword\x18\x04 \x01(\tR\bpassword\x12\x10\n" +
+	"\busername\x18\x03 \x01(\tR\busername\x12\"\n" +
+	"\bpassword\x18\x04 \x01(\tB\x06ڶ\x1a\x02z\x00R\bpassword\x12\x10\n" +
 	"\x03tls\x18\x05 \x01(\bR\x03tls\x12&\n" +
 	"\x0fskip_verify_ssl\x18\x06 \x01(\bR\rskipVerifySsl\x12<\n" +
 	"\fsend_timeout\x18\a \x01(\v2\x19.google.protobuf.DurationR\vsendTimeoutB\a\n" +

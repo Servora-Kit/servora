@@ -13,7 +13,7 @@ export type Mail = {
 export type SMTP = {
   // SMTP 主机地址。
   host?: string;
-  // SMTP 认证密码。
+  // SMTP 认证密码（日志自动脱敏）。
   password?: string;
   // SMTP 端口号（默认 587）。
   port?: number;

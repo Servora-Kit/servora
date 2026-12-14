@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package servora.infra.consul.v1;
 
+import "buf/validate/validate.proto";
 import "google/protobuf/duration.proto";
 import "servora/conf/v1/annotations.proto";
 import "servora/redact/v3/redact.proto";
@@ -9,14 +10,24 @@ import "servora/security/tls/v1/config.proto";
 
 option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/consul/v1;consulv1";
 
+// Scheme 定义 Consul HTTP API 传输协议方案。
+enum Scheme {
+  // 未指定（未启用 TLS 时沿用 SDK 默认 http，启用 TLS 时自动设为 https）。
+  SCHEME_UNSPECIFIED = 0;
+  // 明文 HTTP。
+  SCHEME_HTTP = 1;
+  // 加密 HTTPS。
+  SCHEME_HTTPS = 2;
+}
+
 // Consul 定义 Consul 客户端连接配置（对应顶层 consul 配置段）。
 message Consul {
   option (servora.conf.v1.section) = true;
 
   // Consul 服务地址（如 127.0.0.1:8500；留空沿用 Consul SDK 默认值）
   string addr = 1;
-  // 协议方案（http 或 https）
-  string scheme = 2;
+  // 协议方案（默认随 TLS 状态自动推导）
+  Scheme scheme = 2 [(buf.validate.field).enum.defined_only = true];
   // ACL 访问令牌
   string token = 3 [(servora.redact.v3.value).string = ""];
   // 数据中心名称

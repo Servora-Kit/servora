@@ -33,6 +33,9 @@ func (x *Kafka) RedactFields() {
 	if x == nil {
 		return
 	}
+	if redacter, ok := any(x.Sasl).(interface{ RedactFields() }); ok {
+		redacter.RedactFields()
+	}
 }
 
 // Redact returns a redacted representation without mutating x.

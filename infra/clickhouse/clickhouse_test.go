@@ -6,10 +6,8 @@ import (
 	"testing"
 	"time"
 
-	ch "github.com/ClickHouse/clickhouse-go/v2"
 	clickhousepb "github.com/Servora-Kit/servora/api/go/servora/infra/clickhouse/v1"
 	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -31,8 +29,11 @@ func TestNewConnOptionalAbsent(t *testing.T) {
 	}
 }
 
-func TestClickHouseProtoDefaults(t *testing.T) {
-	cfg := &clickhousepb.ClickHouse{Addrs: []string{"127.0.0.1:9000"}}
+func TestClickHouseProtoDefaultsValidationAndRedaction(t *testing.T) {
+	cfg := &clickhousepb.ClickHouse{
+		Addrs:    []string{"127.0.0.1:9000"},
+		Password: "super-secret-ch-password",
+	}
 	if err := cfg.Apply(); err != nil {
 		t.Fatalf("Apply() error = %v", err)
 	}
@@ -51,28 +52,43 @@ func TestClickHouseProtoDefaults(t *testing.T) {
 	if got := cfg.GetConnMaxLifetime().AsDuration(); got != 5*time.Minute {
 		t.Fatalf("ConnMaxLifetime = %s, want 5m", got)
 	}
-	if cfg.GetCompression() != "none" {
-		t.Fatalf("Compression = %q, want none", cfg.GetCompression())
+	if cfg.GetCompression() != clickhousepb.Compression_COMPRESSION_UNSPECIFIED {
+		t.Fatalf("Compression = %v, want COMPRESSION_UNSPECIFIED", cfg.GetCompression())
+	}
+	if redacted := cfg.Redact(); strings.Contains(redacted, "super-secret-ch-password") {
+		t.Fatalf("Redact() leaked password: %s", redacted)
 	}
 }
 
-func TestNewConnOptionalReturnsPingError(t *testing.T) {
-	cfg := &clickhousepb.ClickHouse{
-		Addrs:       []string{"127.0.0.1:1"},
-		DialTimeout: durationpb.New(time.Millisecond),
+func TestNewConnOptionalCompressionVariantsAndPingError(t *testing.T) {
+	modes := []clickhousepb.Compression{
+		clickhousepb.Compression_COMPRESSION_UNSPECIFIED,
+		clickhousepb.Compression_COMPRESSION_NONE,
+		clickhousepb.Compression_COMPRESSION_LZ4,
+		clickhousepb.Compression_COMPRESSION_LZ4HC,
+		clickhousepb.Compression_COMPRESSION_ZSTD,
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
+	for _, mode := range modes {
+		t.Run(mode.String(), func(t *testing.T) {
+			cfg := &clickhousepb.ClickHouse{
+				Addrs:       []string{"127.0.0.1:1"},
+				DialTimeout: durationpb.New(time.Millisecond),
+				Compression: mode,
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			defer cancel()
 
-	conn, err := NewConnOptional(ctx, cfg)
-	if err == nil {
-		if conn != nil {
-			_ = conn.Close()
-		}
-		t.Fatal("NewConnOptional() error = nil, want ping error")
-	}
-	if conn != nil {
-		t.Fatal("NewConnOptional() returned conn with ping error")
+			conn, err := NewConnOptional(ctx, cfg)
+			if err == nil || !strings.Contains(err.Error(), "ping ClickHouse") {
+				if conn != nil {
+					_ = conn.Close()
+				}
+				t.Fatalf("NewConnOptional(%v) error = %v, want ping error (not compression error)", mode, err)
+			}
+			if conn != nil {
+				t.Fatal("NewConnOptional() returned conn with ping error")
+			}
+		})
 	}
 }
 
@@ -97,54 +113,17 @@ func TestNewConnOptionalRejectsInvalidTLS(t *testing.T) {
 	}
 }
 
-func TestNewConnOptionalDoesNotMutateConfigOnCompressionError(t *testing.T) {
+func TestNewConnOptionalRejectsUnknownCompressionWithoutMutatingInput(t *testing.T) {
 	cfg := &clickhousepb.ClickHouse{
 		Addrs:       []string{"127.0.0.1:9000"},
-		Compression: proto.String("brotli"),
+		Compression: clickhousepb.Compression(99),
 	}
 
 	_, err := NewConnOptional(context.Background(), cfg)
-	if err == nil {
-		t.Fatal("NewConnOptional() error = nil, want compression configuration error")
+	if err == nil || !strings.Contains(err.Error(), "compression") {
+		t.Fatalf("NewConnOptional() error = %v, want compression validation error", err)
 	}
-	if cfg.GetDialTimeout() != nil || cfg.GetReadTimeout() != nil || cfg.GetCompression() != "brotli" {
+	if cfg.GetDialTimeout() != nil || cfg.GetReadTimeout() != nil || cfg.GetCompression() != clickhousepb.Compression(99) {
 		t.Fatalf("config mutated after failed construction: %#v", cfg)
-	}
-}
-
-func TestApplyCompression(t *testing.T) {
-	opts := &ch.Options{}
-	if err := applyCompression(opts, "zstd"); err != nil {
-		t.Fatalf("applyCompression(zstd) error = %v", err)
-	}
-	if opts.Compression == nil || opts.Compression.Method != ch.CompressionZSTD {
-		t.Fatalf("Compression = %#v, want zstd", opts.Compression)
-	}
-
-	opts = &ch.Options{}
-	if err := applyCompression(opts, "lz4"); err != nil {
-		t.Fatalf("applyCompression(lz4) error = %v", err)
-	}
-	if opts.Compression == nil || opts.Compression.Method != ch.CompressionLZ4 {
-		t.Fatalf("Compression = %#v, want lz4", opts.Compression)
-	}
-
-	for _, raw := range []string{"", "none"} {
-		opts = &ch.Options{}
-		if err := applyCompression(opts, raw); err != nil {
-			t.Fatalf("applyCompression(%q) error = %v", raw, err)
-		}
-		if opts.Compression != nil {
-			t.Fatalf("Compression = %#v for %q, want nil", opts.Compression, raw)
-		}
-	}
-
-	opts = &ch.Options{}
-	err := applyCompression(opts, "brotli")
-	if err == nil || !strings.Contains(err.Error(), "brotli") {
-		t.Fatalf("applyCompression(brotli) error = %v, want value in configuration error", err)
-	}
-	if opts.Compression != nil {
-		t.Fatalf("Compression = %#v after invalid value, want nil", opts.Compression)
 	}
 }

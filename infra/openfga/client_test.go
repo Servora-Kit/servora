@@ -60,6 +60,9 @@ func TestNewMapsConfigWithoutMutationOrConstructorNetwork(t *testing.T) {
 	defer func() { http.DefaultClient = previousDefault }()
 
 	config := &openfgaconfpb.OpenFGA{ApiUrl: proto.String(server.URL), StoreId: proto.String(testStoreID), ModelId: testModelID, ApiToken: "secret-token"}
+	if redacted := config.Redact(); strings.Contains(redacted, "secret-token") {
+		t.Fatalf("Redact() leaked api_token: %s", redacted)
+	}
 	before := proto.Clone(config)
 	client, err := New(config)
 	if err != nil {

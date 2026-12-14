@@ -23,10 +23,6 @@ func (m *Cookie) Apply() error {
 		value := "/"
 		m.Path = &value
 	}
-	if m.SameSite == nil {
-		value := "lax"
-		m.SameSite = &value
-	}
 	if err := protovalidate.Validate(m, protovalidate.WithFilter(protovalidate.FilterFunc(func(current protoreflect.Message, _ protoreflect.Descriptor) bool {
 		return current.Interface() == m
 	}))); err != nil {

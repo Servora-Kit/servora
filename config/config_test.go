@@ -11,6 +11,9 @@ import (
 	bootstrapv1 "github.com/Servora-Kit/servora/api/go/servora/bootstrap/v1"
 	etcdcfgv1 "github.com/Servora-Kit/servora/api/go/servora/config/etcd/v1"
 	clickhousev1 "github.com/Servora-Kit/servora/api/go/servora/infra/clickhouse/v1"
+	dbv1 "github.com/Servora-Kit/servora/api/go/servora/infra/db/v1"
+	kafkav1 "github.com/Servora-Kit/servora/api/go/servora/infra/kafka/v1"
+	mailv1 "github.com/Servora-Kit/servora/api/go/servora/infra/mail/v1"
 	openfgav1 "github.com/Servora-Kit/servora/api/go/servora/infra/openfga/v1"
 	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
 	apidocsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/apidocs/v1"
@@ -322,5 +325,54 @@ func TestScan_SectionKeysMissingAndErrors(t *testing.T) {
 	defer func() { _ = badRuleCfg.Close() }()
 	if err := Scan(badRuleCfg, &obsv1.Observability{}); err == nil || !strings.Contains(err.Error(), "path") {
 		t.Fatalf("expected missing required file path error, got %v", err)
+	}
+
+	infraCfg, err := Load(writeYAML(t, `
+database:
+  dsn: "postgres://postgres:secret@127.0.0.1:5432/app?sslmode=disable"
+clickhouse:
+  addrs:
+    - "127.0.0.1:9000"
+  compression: COMPRESSION_LZ4HC
+kafka:
+  brokers:
+    - "127.0.0.1:9092"
+  required_acks: REQUIRED_ACKS_NONE
+  compression: COMPRESSION_ZSTD
+  sasl:
+    mechanism: MECHANISM_SCRAM_SHA_256
+    username: alice
+    password: kafka-secret-password
+mail:
+  smtp:
+    host: smtp.example.com
+    password: smtp-secret-password
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = infraCfg.Close() }()
+
+	dbTarget := &dbv1.Database{}
+	chTarget := &clickhousev1.ClickHouse{}
+	kafkaTarget := &kafkav1.Kafka{}
+	mailTarget := &mailv1.Mail{}
+	if err := Scan(infraCfg, dbTarget, chTarget, kafkaTarget, mailTarget); err != nil {
+		t.Fatalf("Scan(infra sections) error = %v", err)
+	}
+	if chTarget.GetCompression() != clickhousev1.Compression_COMPRESSION_LZ4HC {
+		t.Fatalf("clickhouse.compression = %v, want COMPRESSION_LZ4HC", chTarget.GetCompression())
+	}
+	if kafkaTarget.GetRequiredAcks() != kafkav1.RequiredAcks_REQUIRED_ACKS_NONE || kafkaTarget.GetCompression() != kafkav1.Compression_COMPRESSION_ZSTD {
+		t.Fatalf("unexpected kafka enums: acks=%v compression=%v", kafkaTarget.GetRequiredAcks(), kafkaTarget.GetCompression())
+	}
+	if redacted := dbTarget.Redact(); strings.Contains(redacted, "secret") {
+		t.Fatalf("Database.Redact() leaked dsn: %s", redacted)
+	}
+	if redacted := kafkaTarget.Redact(); strings.Contains(redacted, "kafka-secret-password") {
+		t.Fatalf("Kafka.Redact() leaked sasl password: %s", redacted)
+	}
+	if redacted := mailTarget.Redact(); strings.Contains(redacted, "smtp-secret-password") {
+		t.Fatalf("Mail.Redact() leaked smtp password: %s", redacted)
 	}
 }

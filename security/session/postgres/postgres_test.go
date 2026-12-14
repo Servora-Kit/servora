@@ -19,7 +19,7 @@ func validSessionConfig() *sessionpb.Session {
 		Cookie: &sessionpb.Cookie{
 			Name:     proto.String("__Host-sid"),
 			Path:     proto.String("/"),
-			SameSite: proto.String("lax"),
+			SameSite: sessionpb.SameSite_SAME_SITE_LAX,
 			Secure:   proto.Bool(true),
 			HttpOnly: proto.Bool(true),
 		},

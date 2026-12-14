@@ -15,7 +15,6 @@ package clickhouse
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -57,20 +56,19 @@ func NewConnOptional(ctx context.Context, cfg *clickhousepb.ClickHouse) (driver.
 		ConnOpenStrategy: clickhouse.ConnOpenInOrder,
 	}
 
-	if config.GetTls().GetEnable() {
-		tlsCfg, err := svrtls.NewClientConfig(svrtls.ClientConfigOptions{
-			CAPath:   config.GetTls().GetCaPath(),
-			CertPath: config.GetTls().GetCertPath(),
-			KeyPath:  config.GetTls().GetKeyPath(),
-		})
-		if err != nil {
-			return nil, fmt.Errorf("build ClickHouse TLS config: %w", err)
-		}
-		opts.TLS = tlsCfg
+	tlsCfg, err := svrtls.BuildClientTLS(config.GetTls())
+	if err != nil {
+		return nil, fmt.Errorf("build ClickHouse TLS config: %w", err)
 	}
+	opts.TLS = tlsCfg
 
-	if err := applyCompression(opts, config.GetCompression()); err != nil {
-		return nil, err
+	switch config.GetCompression() {
+	case clickhousepb.Compression_COMPRESSION_LZ4:
+		opts.Compression = &clickhouse.Compression{Method: clickhouse.CompressionLZ4}
+	case clickhousepb.Compression_COMPRESSION_LZ4HC:
+		opts.Compression = &clickhouse.Compression{Method: clickhouse.CompressionLZ4HC}
+	case clickhousepb.Compression_COMPRESSION_ZSTD:
+		opts.Compression = &clickhouse.Compression{Method: clickhouse.CompressionZSTD}
 	}
 
 	conn, err := clickhouse.Open(opts)
@@ -86,21 +84,4 @@ func NewConnOptional(ctx context.Context, cfg *clickhousepb.ClickHouse) (driver.
 	}
 
 	return conn, nil
-}
-
-// applyCompression normalises the compression string and sets the appropriate
-// compression option. Unknown values are rejected as configuration errors.
-func applyCompression(opts *clickhouse.Options, raw string) error {
-	v := strings.TrimSpace(strings.ToLower(raw))
-	switch v {
-	case "", "none":
-		// no compression
-	case "lz4":
-		opts.Compression = &clickhouse.Compression{Method: clickhouse.CompressionLZ4}
-	case "zstd":
-		opts.Compression = &clickhouse.Compression{Method: clickhouse.CompressionZSTD}
-	default:
-		return fmt.Errorf("ClickHouse: unsupported compression %q", raw)
-	}
-	return nil
 }

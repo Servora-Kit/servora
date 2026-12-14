@@ -9,9 +9,9 @@ export type Redis = {
   db?: number;
   // 建连超时时间（默认 5s）。
   dialTimeout?: wellKnownDuration;
-  // 网络协议类型（如 tcp 或 unix，留空时默认 tcp）。
+  // 网络协议类型（如 tcp、tcp4、tcp6 或 unix，留空时默认 tcp）。
   network?: string;
-  // Redis 认证密码（可选）。
+  // Redis 认证密码（可选，日志自动脱敏）。
   password?: string;
   // 读操作超时时间（默认 3s）。
   readTimeout?: wellKnownDuration;

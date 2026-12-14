@@ -10,6 +10,34 @@ import "servora/security/tls/v1/config.proto";
 
 option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/kafka/v1;kafkapb";
 
+// RequiredAcks 定义 Kafka 生产写入确认级别。
+enum RequiredAcks {
+  // 未指定（沿用客户端默认 ISR 全部确认）。
+  REQUIRED_ACKS_UNSPECIFIED = 0;
+  // 不等待 Broker 确认（acks=0）。
+  REQUIRED_ACKS_NONE = 1;
+  // 仅等待 Leader 写入确认（acks=1）。
+  REQUIRED_ACKS_LEADER = 2;
+  // 等待全部同步副本确认（acks=-1）。
+  REQUIRED_ACKS_ALL = 3;
+}
+
+// Compression 定义 Kafka 生产批次压缩算法。
+enum Compression {
+  // 未指定（默认不启用压缩）。
+  COMPRESSION_UNSPECIFIED = 0;
+  // 显式关闭压缩。
+  COMPRESSION_NONE = 1;
+  // Gzip 压缩。
+  COMPRESSION_GZIP = 2;
+  // Snappy 压缩。
+  COMPRESSION_SNAPPY = 3;
+  // LZ4 压缩。
+  COMPRESSION_LZ4 = 4;
+  // Zstandard 压缩。
+  COMPRESSION_ZSTD = 5;
+}
+
 // Kafka 定义 Kafka 客户端连接、生产确认与消费组配置（对应顶层 kafka 配置段）。
 message Kafka {
   option (servora.conf.v1.section) = true;
@@ -20,8 +48,8 @@ message Kafka {
   string client_id = 2;
   // 消费者组名称（作为消费者启动时使用）。
   string consumer_group = 3;
-  // 生产写入确认级别（0: 不等待确认，1: Leader 确认，-1: ISR 全部确认）。
-  int32 required_acks = 4;
+  // 生产写入确认级别（默认 ISR 全部确认）。
+  RequiredAcks required_acks = 4 [(buf.validate.field).enum.defined_only = true];
   // 最大重试次数（默认 3）。
   optional int32 retry_max = 5 [(servora.conf.v1.field) = {default: "3"}];
   // 重试退避间隔。
@@ -32,20 +60,35 @@ message Kafka {
   google.protobuf.Duration read_timeout = 8;
   // 写请求超时时间。
   google.protobuf.Duration write_timeout = 9;
-  // 消息压缩算法（none / gzip / snappy / lz4 / zstd，默认 none）。
-  optional string compression = 10 [(servora.conf.v1.field) = {default: "none"}];
+  // 消息压缩算法（默认不启用压缩）。
+  Compression compression = 10 [(buf.validate.field).enum.defined_only = true];
   // 可选 TLS 传输加密配置。
   servora.security.tls.v1.TLS tls = 11;
 
   // SASL 定义 Kafka SASL 身份认证参数。
   message SASL {
-    // 认证机制（如 PLAIN、SCRAM-SHA-256、SCRAM-SHA-512）。
-    string mechanism = 1;
+    // Mechanism 定义支持的 SASL 认证机制。
+    enum Mechanism {
+      // 未指定。
+      MECHANISM_UNSPECIFIED = 0;
+      // SASL/PLAIN。
+      MECHANISM_PLAIN = 1;
+      // SASL/SCRAM-SHA-256。
+      MECHANISM_SCRAM_SHA_256 = 2;
+      // SASL/SCRAM-SHA-512。
+      MECHANISM_SCRAM_SHA_512 = 3;
+    }
+
+    // 认证机制（配置 sasl 段时必须显式指定）。
+    Mechanism mechanism = 1 [(buf.validate.field).enum = {
+      defined_only: true
+      not_in: [0]
+    }];
     // SASL 用户名。
     string username = 2;
     // SASL 密码（日志自动脱敏）。
     string password = 3 [(servora.redact.v3.value).string = ""];
   }
   // 可选 SASL 认证配置。
-  SASL sasl = 12;
+  SASL sasl = 12 [(servora.redact.v3.value).message.apply = true];
 }

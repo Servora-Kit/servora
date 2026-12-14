@@ -33,16 +33,14 @@ func New(config *sessionpb.Session, store scs.Store) (*scs.SessionManager, error
 	secure := cookie.Secure == nil || cookie.GetSecure()
 	sameSite := http.SameSiteLaxMode
 	switch cookie.GetSameSite() {
-	case "lax":
-	case "strict":
+	case sessionpb.SameSite_SAME_SITE_UNSPECIFIED, sessionpb.SameSite_SAME_SITE_LAX:
+	case sessionpb.SameSite_SAME_SITE_STRICT:
 		sameSite = http.SameSiteStrictMode
-	case "none":
+	case sessionpb.SameSite_SAME_SITE_NONE:
 		if !secure {
 			return nil, fmt.Errorf("session: SameSite=None requires Secure")
 		}
 		sameSite = http.SameSiteNoneMode
-	default:
-		return nil, fmt.Errorf("session: unsupported same_site")
 	}
 	value := &http.Cookie{Name: cookie.GetName(), Path: cookie.GetPath(), Domain: cookie.GetDomain(), Secure: secure, HttpOnly: cookie.HttpOnly == nil || cookie.GetHttpOnly(), SameSite: sameSite}
 	if err := value.Valid(); err != nil {

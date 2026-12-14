@@ -4,6 +4,7 @@ package servora.infra.mail.v1;
 
 import "google/protobuf/duration.proto";
 import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
 
 option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/mail/v1;mailpb";
 
@@ -12,7 +13,7 @@ message Mail {
   option (servora.conf.v1.section) = true;
 
   // SMTP 服务器连接参数。
-  SMTP smtp = 1;
+  SMTP smtp = 1 [(servora.redact.v3.value).message.apply = true];
   // 默认发件人标识。
   MailFrom from = 2;
 }
@@ -25,8 +26,8 @@ message SMTP {
   optional int32 port = 2 [(servora.conf.v1.field) = {default: "587"}];
   // SMTP 认证用户名。
   string username = 3;
-  // SMTP 认证密码。
-  string password = 4;
+  // SMTP 认证密码（日志自动脱敏）。
+  string password = 4 [(servora.redact.v3.value).string = ""];
   // 是否启用隐式 TLS / STARTTLS 加密。
   bool tls = 5;
   // 是否跳过服务端 TLS 证书校验（仅限受控测试环境）。

@@ -57,9 +57,7 @@ func (m *Database) validate(all bool) error {
 
 	var errors []error
 
-	// no validation rules for Driver
-
-	// no validation rules for Source
+	// no validation rules for Dsn
 
 	if len(errors) > 0 {
 		return DatabaseMultiError(errors)

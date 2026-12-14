@@ -32,10 +32,6 @@ func (m *ClickHouse) Apply() error {
 	if m.ConnMaxLifetime == nil {
 		m.ConnMaxLifetime = durationpb.New(300000000000)
 	}
-	if m.Compression == nil {
-		value := "none"
-		m.Compression = &value
-	}
 	if err := protovalidate.Validate(m, protovalidate.WithFilter(protovalidate.FilterFunc(func(current protoreflect.Message, _ protoreflect.Descriptor) bool {
 		return current.Interface() == m
 	}))); err != nil {

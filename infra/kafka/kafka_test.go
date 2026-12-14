@@ -34,9 +34,6 @@ func TestBuildOptsClonesInputAndAppliesDefaults(t *testing.T) {
 	if cfg.RetryMax != nil {
 		t.Fatalf("BuildOpts mutated input RetryMax: %v", cfg.RetryMax)
 	}
-	if cfg.Compression != nil {
-		t.Fatalf("BuildOpts mutated input Compression: %v", cfg.Compression)
-	}
 
 	cl, err := kgo.NewClient(opts...)
 	if err != nil {
@@ -59,6 +56,9 @@ func TestBuildOptsClonesInputAndAppliesDefaults(t *testing.T) {
 	if got := cl.OptValue(kgo.RecordDeliveryTimeout); got != DefaultRecordDeliveryTimeout {
 		t.Fatalf("RecordDeliveryTimeout = %T(%v), want %s", got, got, DefaultRecordDeliveryTimeout)
 	}
+	if got := cl.OptValue(kgo.RequiredAcks); got != kgo.AllISRAcks() {
+		t.Fatalf("default RequiredAcks = %v, want AllISRAcks", got)
+	}
 
 	longWriteCfg := &kafkapb.Kafka{
 		Brokers:      []string{"127.0.0.1:9092"},
@@ -75,6 +75,38 @@ func TestBuildOptsClonesInputAndAppliesDefaults(t *testing.T) {
 	defer longCl.Close()
 	if got := longCl.OptValue(kgo.RecordDeliveryTimeout); got != 20*time.Second {
 		t.Fatalf("RecordDeliveryTimeout(write_timeout=20s) = %T(%v), want 20s", got, got)
+	}
+}
+
+func TestBuildOptsRequiredAcksModes(t *testing.T) {
+	tests := []struct {
+		name string
+		acks kafkapb.RequiredAcks
+		want kgo.Acks
+	}{
+		{name: "unspecified defaults to all", acks: kafkapb.RequiredAcks_REQUIRED_ACKS_UNSPECIFIED, want: kgo.AllISRAcks()},
+		{name: "explicit none enables NoAck", acks: kafkapb.RequiredAcks_REQUIRED_ACKS_NONE, want: kgo.NoAck()},
+		{name: "leader", acks: kafkapb.RequiredAcks_REQUIRED_ACKS_LEADER, want: kgo.LeaderAck()},
+		{name: "all", acks: kafkapb.RequiredAcks_REQUIRED_ACKS_ALL, want: kgo.AllISRAcks()},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, err := BuildOpts(&kafkapb.Kafka{
+				Brokers:      []string{"127.0.0.1:9092"},
+				RequiredAcks: tc.acks,
+			})
+			if err != nil {
+				t.Fatalf("BuildOpts() error = %v", err)
+			}
+			cl, err := kgo.NewClient(opts...)
+			if err != nil {
+				t.Fatalf("kgo.NewClient() error = %v", err)
+			}
+			defer cl.Close()
+			if got := cl.OptValue(kgo.RequiredAcks); got != tc.want {
+				t.Fatalf("RequiredAcks = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -95,28 +127,36 @@ func TestBuildOptsValidationErrors(t *testing.T) {
 			want: "brokers",
 		},
 		{
-			name: "unsupported SASL",
+			name: "missing SASL mechanism",
 			cfg: &kafkapb.Kafka{
 				Brokers: []string{"127.0.0.1:9092"},
-				Sasl:    &kafkapb.Kafka_SASL{Mechanism: "GSSAPI"},
+				Sasl:    &kafkapb.Kafka_SASL{Username: "u", Password: "p"},
 			},
-			want: "unsupported SASL mechanism",
+			want: "mechanism",
 		},
 		{
-			name: "unsupported compression",
+			name: "undefined SASL mechanism",
+			cfg: &kafkapb.Kafka{
+				Brokers: []string{"127.0.0.1:9092"},
+				Sasl:    &kafkapb.Kafka_SASL{Mechanism: kafkapb.Kafka_SASL_Mechanism(99)},
+			},
+			want: "mechanism",
+		},
+		{
+			name: "undefined compression",
 			cfg: &kafkapb.Kafka{
 				Brokers:     []string{"127.0.0.1:9092"},
-				Compression: new("brotli"),
+				Compression: kafkapb.Compression(99),
 			},
-			want: "unsupported compression",
+			want: "compression",
 		},
 		{
-			name: "unsupported required_acks",
+			name: "undefined required_acks",
 			cfg: &kafkapb.Kafka{
 				Brokers:      []string{"127.0.0.1:9092"},
-				RequiredAcks: 2,
+				RequiredAcks: kafkapb.RequiredAcks(99),
 			},
-			want: "unsupported required_acks",
+			want: "required_acks",
 		},
 		{
 			name: "invalid TLS CA path",
@@ -142,12 +182,25 @@ func TestBuildOptsValidationErrors(t *testing.T) {
 }
 
 func TestBuildOptsSupportsSASLAndCompressionVariants(t *testing.T) {
-	for _, mech := range []string{"PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"} {
-		for _, comp := range []string{"none", "snappy", "gzip", "lz4", "zstd"} {
+	mechanisms := []kafkapb.Kafka_SASL_Mechanism{
+		kafkapb.Kafka_SASL_MECHANISM_PLAIN,
+		kafkapb.Kafka_SASL_MECHANISM_SCRAM_SHA_256,
+		kafkapb.Kafka_SASL_MECHANISM_SCRAM_SHA_512,
+	}
+	compressions := []kafkapb.Compression{
+		kafkapb.Compression_COMPRESSION_UNSPECIFIED,
+		kafkapb.Compression_COMPRESSION_NONE,
+		kafkapb.Compression_COMPRESSION_SNAPPY,
+		kafkapb.Compression_COMPRESSION_GZIP,
+		kafkapb.Compression_COMPRESSION_LZ4,
+		kafkapb.Compression_COMPRESSION_ZSTD,
+	}
+	for _, mech := range mechanisms {
+		for _, comp := range compressions {
 			cfg := &kafkapb.Kafka{
 				Brokers:      []string{"127.0.0.1:9092"},
-				Compression:  new(comp),
-				RequiredAcks: -1,
+				Compression:  comp,
+				RequiredAcks: kafkapb.RequiredAcks_REQUIRED_ACKS_ALL,
 				Sasl: &kafkapb.Kafka_SASL{
 					Mechanism: mech,
 					Username:  "user",
@@ -155,7 +208,7 @@ func TestBuildOptsSupportsSASLAndCompressionVariants(t *testing.T) {
 				},
 			}
 			if _, err := BuildOpts(cfg); err != nil {
-				t.Fatalf("BuildOpts(%s, %s) error = %v", mech, comp, err)
+				t.Fatalf("BuildOpts(%v, %v) error = %v", mech, comp, err)
 			}
 		}
 	}
@@ -256,7 +309,7 @@ func TestNewCleanupFlushesBufferedRecords(t *testing.T) {
 		Brokers:      []string{brokerAddr},
 		ClientId:     "servora-flush-test",
 		DialTimeout:  durationpb.New(2 * time.Second),
-		RequiredAcks: -1,
+		RequiredAcks: kafkapb.RequiredAcks_REQUIRED_ACKS_ALL,
 	}, testLogger())
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

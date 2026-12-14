@@ -3,66 +3,16 @@ package redis
 
 import (
 	"context"
-	stdtls "crypto/tls"
 	"errors"
 	"fmt"
 	"net"
 	"strings"
-	"time"
 
 	redispb "github.com/Servora-Kit/servora/api/go/servora/infra/redis/v1"
 	svrtls "github.com/Servora-Kit/servora/security/tls"
 	goredis "github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/proto"
 )
-
-type Config struct {
-	Network      string
-	Addr         string
-	Username     string
-	Password     string
-	DB           int
-	DialTimeout  time.Duration
-	ReadTimeout  time.Duration
-	WriteTimeout time.Duration
-	TLSConfig    *stdtls.Config
-}
-
-func configFromProto(cfg *redispb.Redis) (*Config, error) {
-	if cfg == nil {
-		return nil, nil
-	}
-	cfg = proto.Clone(cfg).(*redispb.Redis)
-	if err := cfg.Apply(); err != nil {
-		return nil, fmt.Errorf("redis: config: %w", err)
-	}
-
-	config := &Config{
-		Addr:         cfg.GetAddr(),
-		Network:      cfg.GetNetwork(),
-		Username:     cfg.GetUserName(),
-		Password:     cfg.GetPassword(),
-		DB:           int(cfg.GetDb()),
-		DialTimeout:  cfg.GetDialTimeout().AsDuration(),
-		ReadTimeout:  cfg.GetReadTimeout().AsDuration(),
-		WriteTimeout: cfg.GetWriteTimeout().AsDuration(),
-	}
-
-	var serverName string
-	if cfg.GetTls().GetEnable() {
-		host, _, err := net.SplitHostPort(cfg.GetAddr())
-		if err != nil || host == "" {
-			return nil, fmt.Errorf("redis TLS requires addr in host:port form: %q", cfg.GetAddr())
-		}
-		serverName = host
-	}
-	tlsConfig, err := svrtls.BuildClientTLSForServer(cfg.GetTls(), serverName)
-	if err != nil {
-		return nil, fmt.Errorf("build redis TLS config: %w", err)
-	}
-	config.TLSConfig = tlsConfig
-	return config, nil
-}
 
 // NewOptional constructs an optional Redis client from the shared Redis configuration.
 //
@@ -79,44 +29,49 @@ func NewOptional(cfg *redispb.Redis) (*goredis.Client, func(), error) {
 
 // New creates a Redis client from the shared Redis configuration, verifies the connection, and returns cleanup.
 func New(cfg *redispb.Redis) (*goredis.Client, func(), error) {
-	config, err := configFromProto(cfg)
-	if err != nil {
-		return nil, nil, err
-	}
-	return newClient(config)
-}
-
-func newClient(cfg *Config) (*goredis.Client, func(), error) {
 	if cfg == nil {
 		return nil, nil, errors.New("redis config is nil")
 	}
+	cloned := proto.Clone(cfg).(*redispb.Redis)
+	if err := cloned.Apply(); err != nil {
+		return nil, nil, fmt.Errorf("redis: config: %w", err)
+	}
 
-	rdb := goredis.NewClient(newRedisOptions(cfg))
+	var serverName string
+	if cloned.GetTls().GetEnable() {
+		host, _, err := net.SplitHostPort(cloned.GetAddr())
+		if err != nil || host == "" {
+			return nil, nil, fmt.Errorf("redis TLS requires addr in host:port form: %q", cloned.GetAddr())
+		}
+		serverName = host
+	}
+	tlsConfig, err := svrtls.BuildClientTLSForServer(cloned.GetTls(), serverName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("build redis TLS config: %w", err)
+	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), rdb.Options().DialTimeout)
-	defer cancel()
-	if err := rdb.Ping(ctx).Err(); err != nil {
+	rdb := goredis.NewClient(&goredis.Options{
+		Network:      cloned.GetNetwork(),
+		Addr:         cloned.GetAddr(),
+		Username:     cloned.GetUserName(),
+		Password:     cloned.GetPassword(),
+		DB:           int(cloned.GetDb()),
+		DialTimeout:  cloned.GetDialTimeout().AsDuration(),
+		ReadTimeout:  cloned.GetReadTimeout().AsDuration(),
+		WriteTimeout: cloned.GetWriteTimeout().AsDuration(),
+		TLSConfig:    tlsConfig,
+	})
+
+	pingCtx := context.Background()
+	var cancel context.CancelFunc
+	if d := rdb.Options().DialTimeout; d > 0 {
+		pingCtx, cancel = context.WithTimeout(pingCtx, d)
+		defer cancel()
+	}
+	if err := rdb.Ping(pingCtx).Err(); err != nil {
 		_ = rdb.Close()
 		return nil, nil, fmt.Errorf("redis ping: %w", err)
 	}
 
-	cleanup := func() {
-		_ = rdb.Close()
-	}
-
-	return rdb, cleanup, nil
-}
-
-func newRedisOptions(cfg *Config) *goredis.Options {
-	return &goredis.Options{
-		Network:      cfg.Network,
-		Addr:         cfg.Addr,
-		Username:     cfg.Username,
-		Password:     cfg.Password,
-		DB:           cfg.DB,
-		DialTimeout:  cfg.DialTimeout,
-		ReadTimeout:  cfg.ReadTimeout,
-		WriteTimeout: cfg.WriteTimeout,
-		TLSConfig:    cfg.TLSConfig,
-	}
+	return rdb, func() { _ = rdb.Close() }, nil
 }

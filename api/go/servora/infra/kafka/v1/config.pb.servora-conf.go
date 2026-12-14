@@ -19,10 +19,6 @@ func (m *Kafka) Apply() error {
 		value := int32(3)
 		m.RetryMax = &value
 	}
-	if m.Compression == nil {
-		value := "none"
-		m.Compression = &value
-	}
 	if m.Sasl != nil {
 		if err := m.Sasl.Apply(); err != nil {
 			return fmt.Errorf("%s: %w", "sasl", err)
@@ -53,6 +49,24 @@ func (m *Kafka) Apply() error {
 func (m *Kafka_SASL) Apply() error {
 	if m == nil {
 		return nil
+	}
+	if err := protovalidate.Validate(m, protovalidate.WithFilter(protovalidate.FilterFunc(func(current protoreflect.Message, _ protoreflect.Descriptor) bool {
+		return current.Interface() == m
+	}))); err != nil {
+		if violations, ok := err.(*protovalidate.ValidationError); ok {
+			sort.Slice(violations.Violations, func(i, j int) bool {
+				a, b := violations.Violations[i], violations.Violations[j]
+				left, right := protovalidate.FieldPathString(a.Proto.GetField()), protovalidate.FieldPathString(b.Proto.GetField())
+				if left != right {
+					return left < right
+				}
+				if a.Proto.GetForKey() != b.Proto.GetForKey() {
+					return a.Proto.GetForKey()
+				}
+				return a.String() < b.String()
+			})
+		}
+		return err
 	}
 	return nil
 }

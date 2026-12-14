@@ -3,7 +3,7 @@
 
 // OpenFGA 定义 OpenFGA 授权引擎客户端连接配置（对应顶层 openfga 配置段）。
 export type OpenFGA = {
-  // 可选 Bearer API 访问令牌。
+  // 可选 Bearer API 访问令牌（日志自动脱敏）。
   apiToken?: string;
   // OpenFGA HTTP API 根地址（必填且非空）。
   apiUrl?: string;

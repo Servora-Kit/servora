@@ -9,6 +9,7 @@ package consulregv1
 import (
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	v1 "github.com/Servora-Kit/servora/api/go/servora/infra/consul/v1"
+	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -100,12 +101,12 @@ var File_servora_registry_consul_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_registry_consul_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"'servora/registry/consul/v1/config.proto\x12\x1aservora.registry.consul.v1\x1a!servora/conf/v1/annotations.proto\x1a$servora/infra/consul/v1/config.proto\"\xd8\x01\n" +
+	"'servora/registry/consul/v1/config.proto\x12\x1aservora.registry.consul.v1\x1a!servora/conf/v1/annotations.proto\x1a$servora/infra/consul/v1/config.proto\x1a\x1eservora/redact/v3/redact.proto\"\xe1\x01\n" +
 	"\bRegistry\x12'\n" +
 	"\x06enable\x18\x01 \x01(\bB\n" +
 	"\x8a\xce\x18\x06\n" +
-	"\x04trueH\x00R\x06enable\x88\x01\x01\x12?\n" +
-	"\x06client\x18\x02 \x01(\v2\x1f.servora.infra.consul.v1.ConsulB\x06\x8a\xce\x18\x02\x10\x01R\x06client\x122\n" +
+	"\x04trueH\x00R\x06enable\x88\x01\x01\x12H\n" +
+	"\x06client\x18\x02 \x01(\v2\x1f.servora.infra.consul.v1.ConsulB\x0f\x8a\xce\x18\x02\x10\x01ڶ\x1a\x05\x9a\x01\x02 \x01R\x06client\x122\n" +
 	"\fhealth_check\x18\x03 \x01(\bB\n" +
 	"\x8a\xce\x18\x06\n" +
 	"\x04trueH\x01R\vhealthCheck\x88\x01\x01\x12\x12\n" +

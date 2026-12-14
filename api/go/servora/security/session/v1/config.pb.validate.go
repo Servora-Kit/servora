@@ -243,6 +243,8 @@ func (m *Cookie) validate(all bool) error {
 
 	// no validation rules for Domain
 
+	// no validation rules for SameSite
+
 	if m.Name != nil {
 		// no validation rules for Name
 	}
@@ -257,10 +259,6 @@ func (m *Cookie) validate(all bool) error {
 
 	if m.HttpOnly != nil {
 		// no validation rules for HttpOnly
-	}
-
-	if m.SameSite != nil {
-		// no validation rules for SameSite
 	}
 
 	if m.Persist != nil {

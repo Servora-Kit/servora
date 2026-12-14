@@ -10,6 +10,7 @@ import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	v1 "github.com/Servora-Kit/servora/api/go/servora/infra/consul/v1"
+	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -92,12 +93,12 @@ var File_servora_config_consul_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_config_consul_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"%servora/config/consul/v1/config.proto\x12\x18servora.config.consul.v1\x1a\x1bbuf/validate/validate.proto\x1a!servora/conf/v1/annotations.proto\x1a$servora/infra/consul/v1/config.proto\"\xb1\x01\n" +
+	"%servora/config/consul/v1/config.proto\x12\x18servora.config.consul.v1\x1a\x1bbuf/validate/validate.proto\x1a!servora/conf/v1/annotations.proto\x1a$servora/infra/consul/v1/config.proto\x1a\x1eservora/redact/v3/redact.proto\"\xba\x01\n" +
 	"\x06Source\x12'\n" +
 	"\x06enable\x18\x01 \x01(\bB\n" +
 	"\x8a\xce\x18\x06\n" +
-	"\x04trueH\x00R\x06enable\x88\x01\x01\x12?\n" +
-	"\x06client\x18\x02 \x01(\v2\x1f.servora.infra.consul.v1.ConsulB\x06\x8a\xce\x18\x02\x10\x01R\x06client\x12*\n" +
+	"\x04trueH\x00R\x06enable\x88\x01\x01\x12H\n" +
+	"\x06client\x18\x02 \x01(\v2\x1f.servora.infra.consul.v1.ConsulB\x0f\x8a\xce\x18\x02\x10\x01ڶ\x1a\x05\x9a\x01\x02 \x01R\x06client\x12*\n" +
 	"\x03key\x18\x03 \x01(\tB\x13\xbaH\x04r\x02\x10\x01\x8a\xce\x18\b\n" +
 	"\x06configH\x01R\x03key\x88\x01\x01B\t\n" +
 	"\a_enableB\x06\n" +

@@ -4,6 +4,7 @@
 package consulv1
 
 import (
+	validate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	conf "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	redactv3 "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	tlspb "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
@@ -11,6 +12,7 @@ import (
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
 )
 
+var _ validate.Rule
 var _ durationpb.Duration
 var _ conf.FieldRule
 var _ redactv3.FieldRules

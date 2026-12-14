@@ -17,8 +17,8 @@ export type servorainfraconsulv1_Consul = {
   addr?: string;
   // 数据中心名称
   datacenter?: string;
-  // 协议方案（http 或 https）
-  scheme?: string;
+  // 协议方案（默认随 TLS 状态自动推导）
+  scheme?: servorainfraconsulv1_Scheme;
   // 请求等待超时时间（默认 5s）
   timeout?: wellKnownDuration;
   // 客户端 TLS 配置
@@ -27,6 +27,14 @@ export type servorainfraconsulv1_Consul = {
   token?: string;
 };
 
+// Scheme 定义 Consul HTTP API 传输协议方案。
+export type servorainfraconsulv1_Scheme =
+  // 明文 HTTP。
+  | 'SCHEME_HTTP'
+  // 加密 HTTPS。
+  | 'SCHEME_HTTPS'
+  // 未指定（未启用 TLS 时沿用 SDK 默认 http，启用 TLS 时自动设为 https）。
+  | 'SCHEME_UNSPECIFIED';
 // Generated output always contains 0, 3, 6, or 9 fractional digits,
 // depending on required precision, followed by the suffix "s".
 // Accepted are any fractional digits (also none) as long as they fit

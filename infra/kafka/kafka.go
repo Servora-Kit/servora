@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	kafkapb "github.com/Servora-Kit/servora/api/go/servora/infra/kafka/v1"
@@ -39,7 +38,7 @@ func BuildOpts(cfg *kafkapb.Kafka, extra ...kgo.Opt) ([]kgo.Opt, error) {
 	}
 
 	deliveryTimeout := DefaultRecordDeliveryTimeout
-	if d := config.GetWriteTimeout(); d != nil && d.AsDuration() > deliveryTimeout {
+	if d := config.GetWriteTimeout(); d != nil && d.AsDuration() > 0 {
 		deliveryTimeout = d.AsDuration()
 	}
 
@@ -73,37 +72,52 @@ func BuildOpts(cfg *kafkapb.Kafka, extra ...kgo.Opt) ([]kgo.Opt, error) {
 			kgo.UnknownTopicRetries(retries),
 		)
 	}
-	if config.GetRequiredAcks() != 0 {
-		acks, err := requiredAcks(config.GetRequiredAcks())
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, kgo.RequiredAcks(acks))
+
+	switch config.GetRequiredAcks() {
+	case kafkapb.RequiredAcks_REQUIRED_ACKS_NONE:
+		opts = append(opts, kgo.RequiredAcks(kgo.NoAck()), kgo.DisableIdempotentWrite())
+	case kafkapb.RequiredAcks_REQUIRED_ACKS_LEADER:
+		opts = append(opts, kgo.RequiredAcks(kgo.LeaderAck()), kgo.DisableIdempotentWrite())
+	case kafkapb.RequiredAcks_REQUIRED_ACKS_ALL:
+		opts = append(opts, kgo.RequiredAcks(kgo.AllISRAcks()))
 	}
-	if config.GetCompression() != "" {
-		compression, err := compressionCodec(config.GetCompression())
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, kgo.ProducerBatchCompression(compression))
+
+	switch config.GetCompression() {
+	case kafkapb.Compression_COMPRESSION_NONE:
+		opts = append(opts, kgo.ProducerBatchCompression(kgo.NoCompression()))
+	case kafkapb.Compression_COMPRESSION_GZIP:
+		opts = append(opts, kgo.ProducerBatchCompression(kgo.GzipCompression()))
+	case kafkapb.Compression_COMPRESSION_SNAPPY:
+		opts = append(opts, kgo.ProducerBatchCompression(kgo.SnappyCompression()))
+	case kafkapb.Compression_COMPRESSION_LZ4:
+		opts = append(opts, kgo.ProducerBatchCompression(kgo.Lz4Compression()))
+	case kafkapb.Compression_COMPRESSION_ZSTD:
+		opts = append(opts, kgo.ProducerBatchCompression(kgo.ZstdCompression()))
 	}
-	if config.GetTls().GetEnable() {
-		tlsCfg, err := svrtls.NewClientConfig(svrtls.ClientConfigOptions{
-			CAPath:   config.GetTls().GetCaPath(),
-			CertPath: config.GetTls().GetCertPath(),
-			KeyPath:  config.GetTls().GetKeyPath(),
-		})
-		if err != nil {
-			return nil, fmt.Errorf("kafka: build TLS config: %w", err)
-		}
+
+	tlsCfg, err := svrtls.BuildClientTLS(config.GetTls())
+	if err != nil {
+		return nil, fmt.Errorf("kafka: build TLS config: %w", err)
+	}
+	if tlsCfg != nil {
 		opts = append(opts, kgo.DialTLSConfig(tlsCfg))
 	}
 	if sasl := config.GetSasl(); sasl != nil {
-		saslOpt, err := buildSASL(sasl)
-		if err != nil {
-			return nil, err
+		auth := scram.Auth{
+			User: sasl.GetUsername(),
+			Pass: sasl.GetPassword(),
 		}
-		opts = append(opts, saslOpt)
+		switch sasl.GetMechanism() {
+		case kafkapb.Kafka_SASL_MECHANISM_PLAIN:
+			opts = append(opts, kgo.SASL(plain.Auth{
+				User: sasl.GetUsername(),
+				Pass: sasl.GetPassword(),
+			}.AsMechanism()))
+		case kafkapb.Kafka_SASL_MECHANISM_SCRAM_SHA_256:
+			opts = append(opts, kgo.SASL(auth.AsSha256Mechanism()))
+		case kafkapb.Kafka_SASL_MECHANISM_SCRAM_SHA_512:
+			opts = append(opts, kgo.SASL(auth.AsSha512Mechanism()))
+		}
 	}
 
 	kotelSvc := kotel.NewKotel(kotel.WithTracer(kotel.NewTracer()), kotel.WithMeter(kotel.NewMeter()))
@@ -171,58 +185,6 @@ func New(cfg *kafkapb.Kafka, l *slog.Logger) (*kgo.Client, func(), error) {
 		client.Close()
 	}
 	return client, cleanup, nil
-}
-
-func buildSASL(sasl *kafkapb.Kafka_SASL) (kgo.Opt, error) {
-	switch strings.ToUpper(strings.TrimSpace(sasl.GetMechanism())) {
-	case "PLAIN":
-		return kgo.SASL(plain.Auth{
-			User: sasl.GetUsername(),
-			Pass: sasl.GetPassword(),
-		}.AsMechanism()), nil
-	case "SCRAM-SHA-256":
-		return kgo.SASL(scram.Auth{
-			User: sasl.GetUsername(),
-			Pass: sasl.GetPassword(),
-		}.AsSha256Mechanism()), nil
-	case "SCRAM-SHA-512":
-		return kgo.SASL(scram.Auth{
-			User: sasl.GetUsername(),
-			Pass: sasl.GetPassword(),
-		}.AsSha512Mechanism()), nil
-	default:
-		return nil, fmt.Errorf("kafka: unsupported SASL mechanism %q", sasl.GetMechanism())
-	}
-}
-
-func requiredAcks(v int32) (kgo.Acks, error) {
-	switch v {
-	case -1:
-		return kgo.AllISRAcks(), nil
-	case 0:
-		return kgo.NoAck(), nil
-	case 1:
-		return kgo.LeaderAck(), nil
-	default:
-		return kgo.Acks{}, fmt.Errorf("kafka: unsupported required_acks %d", v)
-	}
-}
-
-func compressionCodec(raw string) (kgo.CompressionCodec, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "none":
-		return kgo.NoCompression(), nil
-	case "snappy":
-		return kgo.SnappyCompression(), nil
-	case "gzip":
-		return kgo.GzipCompression(), nil
-	case "lz4":
-		return kgo.Lz4Compression(), nil
-	case "zstd":
-		return kgo.ZstdCompression(), nil
-	default:
-		return kgo.NoCompression(), fmt.Errorf("kafka: unsupported compression %q", raw)
-	}
 }
 
 // WithSlogLogger adapts a slog logger to franz-go's native logger option.

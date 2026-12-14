@@ -179,16 +179,14 @@ func (m *ClickHouse) validate(all bool) error {
 		}
 	}
 
+	// no validation rules for Compression
+
 	if m.MaxOpenConns != nil {
 		// no validation rules for MaxOpenConns
 	}
 
 	if m.MaxIdleConns != nil {
 		// no validation rules for MaxIdleConns
-	}
-
-	if m.Compression != nil {
-		// no validation rules for Compression
 	}
 
 	if len(errors) > 0 {

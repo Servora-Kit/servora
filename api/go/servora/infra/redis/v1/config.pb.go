@@ -8,6 +8,7 @@ package redispb
 
 import (
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
+	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	v1 "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -27,13 +28,13 @@ const (
 // Redis 定义通用 Redis 客户端连接配置（对应顶层 redis 配置段）。
 type Redis struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 网络协议类型（如 tcp 或 unix，留空时默认 tcp）。
+	// 网络协议类型（如 tcp、tcp4、tcp6 或 unix，留空时默认 tcp）。
 	Network string `protobuf:"bytes,1,opt,name=network,proto3" json:"network,omitempty"`
 	// Redis 服务地址（如 "127.0.0.1:6379"）。
 	Addr string `protobuf:"bytes,2,opt,name=addr,proto3" json:"addr,omitempty"`
 	// Redis ACL 用户名（可选）。
 	UserName string `protobuf:"bytes,3,opt,name=user_name,json=userName,proto3" json:"user_name,omitempty"`
-	// Redis 认证密码（可选）。
+	// Redis 认证密码（可选，日志自动脱敏）。
 	Password string `protobuf:"bytes,4,opt,name=password,proto3" json:"password,omitempty"`
 	// 逻辑数据库编号（默认 0）。
 	Db int32 `protobuf:"varint,5,opt,name=db,proto3" json:"db,omitempty"`
@@ -146,12 +147,12 @@ var File_servora_infra_redis_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_infra_redis_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"#servora/infra/redis/v1/config.proto\x12\x16servora.infra.redis.v1\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a$servora/security/tls/v1/config.proto\"\x8e\x03\n" +
+	"#servora/infra/redis/v1/config.proto\x12\x16servora.infra.redis.v1\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\x1a$servora/security/tls/v1/config.proto\"\x96\x03\n" +
 	"\x05Redis\x12\x18\n" +
 	"\anetwork\x18\x01 \x01(\tR\anetwork\x12\x12\n" +
 	"\x04addr\x18\x02 \x01(\tR\x04addr\x12\x1b\n" +
-	"\tuser_name\x18\x03 \x01(\tR\buserName\x12\x1a\n" +
-	"\bpassword\x18\x04 \x01(\tR\bpassword\x12\x0e\n" +
+	"\tuser_name\x18\x03 \x01(\tR\buserName\x12\"\n" +
+	"\bpassword\x18\x04 \x01(\tB\x06ڶ\x1a\x02z\x00R\bpassword\x12\x0e\n" +
 	"\x02db\x18\x05 \x01(\x05R\x02db\x12F\n" +
 	"\fdial_timeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationB\b\x8a\xce\x18\x04\n" +
 	"\x025sR\vdialTimeout\x12F\n" +

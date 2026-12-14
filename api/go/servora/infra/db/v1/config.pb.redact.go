@@ -4,11 +4,13 @@
 package dbv1
 
 import (
+	validate "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	conf "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	redactv3 "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	proto "google.golang.org/protobuf/proto"
 )
 
+var _ validate.Rule
 var _ conf.FieldRule
 var _ redactv3.FieldRules
 
@@ -27,5 +29,5 @@ func (x *Database) RedactFields() {
 	if x == nil {
 		return
 	}
-	x.Source = ``
+	x.Dsn = ``
 }

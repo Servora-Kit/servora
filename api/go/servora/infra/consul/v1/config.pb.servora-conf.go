@@ -4,7 +4,10 @@
 package consulv1
 
 import (
+	protovalidate "buf.build/go/protovalidate"
+	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
+	sort "sort"
 )
 
 // Apply 检查字段设置状态、补充缺失的默认值并处理实际存在的子配置及本层值约束。
@@ -14,6 +17,24 @@ func (m *Consul) Apply() error {
 	}
 	if m.Timeout == nil {
 		m.Timeout = durationpb.New(5000000000)
+	}
+	if err := protovalidate.Validate(m, protovalidate.WithFilter(protovalidate.FilterFunc(func(current protoreflect.Message, _ protoreflect.Descriptor) bool {
+		return current.Interface() == m
+	}))); err != nil {
+		if violations, ok := err.(*protovalidate.ValidationError); ok {
+			sort.Slice(violations.Violations, func(i, j int) bool {
+				a, b := violations.Violations[i], violations.Violations[j]
+				left, right := protovalidate.FieldPathString(a.Proto.GetField()), protovalidate.FieldPathString(b.Proto.GetField())
+				if left != right {
+					return left < right
+				}
+				if a.Proto.GetForKey() != b.Proto.GetForKey() {
+					return a.Proto.GetForKey()
+				}
+				return a.String() < b.String()
+			})
+		}
+		return err
 	}
 	return nil
 }

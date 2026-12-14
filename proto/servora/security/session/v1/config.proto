@@ -8,6 +8,18 @@ import "servora/conf/v1/annotations.proto";
 
 option go_package = "github.com/Servora-Kit/servora/api/go/servora/security/session/v1;sessionv1";
 
+// SameSite 定义会话 Cookie 的跨站携带策略。
+enum SameSite {
+  // 未指定（默认采用 Lax）。
+  SAME_SITE_UNSPECIFIED = 0;
+  // Lax 模式。
+  SAME_SITE_LAX = 1;
+  // Strict 模式。
+  SAME_SITE_STRICT = 2;
+  // None 模式（必须同时启用 Secure）。
+  SAME_SITE_NONE = 3;
+}
+
 // Session 定义应用独立的 HTTP 会话配置（对应顶层 session 配置段，持久化存储由应用注入）。
 message Session {
   option (servora.conf.v1.section) = true;
@@ -35,8 +47,8 @@ message Cookie {
   optional bool secure = 4;
   // 是否启用 HttpOnly 属性；省略时默认为 true。
   optional bool http_only = 5;
-  // SameSite 策略（支持 "lax"、"strict"、"none"，默认 "lax"）。
-  optional string same_site = 6 [(servora.conf.v1.field) = {default: "lax"}];
+  // SameSite 策略（默认采用 Lax）。
+  SameSite same_site = 6 [(buf.validate.field).enum.defined_only = true];
   // 关闭浏览器后是否持久化保留会话 Cookie。
   optional bool persist = 7;
 }

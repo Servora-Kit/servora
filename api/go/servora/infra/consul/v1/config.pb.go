@@ -7,6 +7,7 @@
 package consulv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	v1 "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
@@ -25,13 +26,66 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Scheme 定义 Consul HTTP API 传输协议方案。
+type Scheme int32
+
+const (
+	// 未指定（未启用 TLS 时沿用 SDK 默认 http，启用 TLS 时自动设为 https）。
+	Scheme_SCHEME_UNSPECIFIED Scheme = 0
+	// 明文 HTTP。
+	Scheme_SCHEME_HTTP Scheme = 1
+	// 加密 HTTPS。
+	Scheme_SCHEME_HTTPS Scheme = 2
+)
+
+// Enum value maps for Scheme.
+var (
+	Scheme_name = map[int32]string{
+		0: "SCHEME_UNSPECIFIED",
+		1: "SCHEME_HTTP",
+		2: "SCHEME_HTTPS",
+	}
+	Scheme_value = map[string]int32{
+		"SCHEME_UNSPECIFIED": 0,
+		"SCHEME_HTTP":        1,
+		"SCHEME_HTTPS":       2,
+	}
+)
+
+func (x Scheme) Enum() *Scheme {
+	p := new(Scheme)
+	*p = x
+	return p
+}
+
+func (x Scheme) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Scheme) Descriptor() protoreflect.EnumDescriptor {
+	return file_servora_infra_consul_v1_config_proto_enumTypes[0].Descriptor()
+}
+
+func (Scheme) Type() protoreflect.EnumType {
+	return &file_servora_infra_consul_v1_config_proto_enumTypes[0]
+}
+
+func (x Scheme) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Scheme.Descriptor instead.
+func (Scheme) EnumDescriptor() ([]byte, []int) {
+	return file_servora_infra_consul_v1_config_proto_rawDescGZIP(), []int{0}
+}
+
 // Consul 定义 Consul 客户端连接配置（对应顶层 consul 配置段）。
 type Consul struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Consul 服务地址（如 127.0.0.1:8500；留空沿用 Consul SDK 默认值）
 	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	// 协议方案（http 或 https）
-	Scheme string `protobuf:"bytes,2,opt,name=scheme,proto3" json:"scheme,omitempty"`
+	// 协议方案（默认随 TLS 状态自动推导）
+	Scheme Scheme `protobuf:"varint,2,opt,name=scheme,proto3,enum=servora.infra.consul.v1.Scheme" json:"scheme,omitempty"`
 	// ACL 访问令牌
 	Token string `protobuf:"bytes,3,opt,name=token,proto3" json:"token,omitempty"`
 	// 数据中心名称
@@ -81,11 +135,11 @@ func (x *Consul) GetAddr() string {
 	return ""
 }
 
-func (x *Consul) GetScheme() string {
+func (x *Consul) GetScheme() Scheme {
 	if x != nil {
 		return x.Scheme
 	}
-	return ""
+	return Scheme_SCHEME_UNSPECIFIED
 }
 
 func (x *Consul) GetToken() string {
@@ -120,17 +174,21 @@ var File_servora_infra_consul_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_infra_consul_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"$servora/infra/consul/v1/config.proto\x12\x17servora.infra.consul.v1\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\x1a$servora/security/tls/v1/config.proto\"\xe7\x01\n" +
+	"$servora/infra/consul/v1/config.proto\x12\x17servora.infra.consul.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\x1a$servora/security/tls/v1/config.proto\"\x92\x02\n" +
 	"\x06Consul\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x16\n" +
-	"\x06scheme\x18\x02 \x01(\tR\x06scheme\x12\x1c\n" +
+	"\x04addr\x18\x01 \x01(\tR\x04addr\x12A\n" +
+	"\x06scheme\x18\x02 \x01(\x0e2\x1f.servora.infra.consul.v1.SchemeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06scheme\x12\x1c\n" +
 	"\x05token\x18\x03 \x01(\tB\x06ڶ\x1a\x02z\x00R\x05token\x12\x1e\n" +
 	"\n" +
 	"datacenter\x18\x04 \x01(\tR\n" +
 	"datacenter\x12=\n" +
 	"\atimeout\x18\x05 \x01(\v2\x19.google.protobuf.DurationB\b\x8a\xce\x18\x04\n" +
 	"\x025sR\atimeout\x12.\n" +
-	"\x03tls\x18\x06 \x01(\v2\x1c.servora.security.tls.v1.TLSR\x03tls:\x04\x80\xce\x18\x01BHZFgithub.com/Servora-Kit/servora/api/go/servora/infra/consul/v1;consulv1b\x06proto3"
+	"\x03tls\x18\x06 \x01(\v2\x1c.servora.security.tls.v1.TLSR\x03tls:\x04\x80\xce\x18\x01*C\n" +
+	"\x06Scheme\x12\x16\n" +
+	"\x12SCHEME_UNSPECIFIED\x10\x00\x12\x0f\n" +
+	"\vSCHEME_HTTP\x10\x01\x12\x10\n" +
+	"\fSCHEME_HTTPS\x10\x02BHZFgithub.com/Servora-Kit/servora/api/go/servora/infra/consul/v1;consulv1b\x06proto3"
 
 var (
 	file_servora_infra_consul_v1_config_proto_rawDescOnce sync.Once
@@ -144,20 +202,23 @@ func file_servora_infra_consul_v1_config_proto_rawDescGZIP() []byte {
 	return file_servora_infra_consul_v1_config_proto_rawDescData
 }
 
+var file_servora_infra_consul_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_servora_infra_consul_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_servora_infra_consul_v1_config_proto_goTypes = []any{
-	(*Consul)(nil),              // 0: servora.infra.consul.v1.Consul
-	(*durationpb.Duration)(nil), // 1: google.protobuf.Duration
-	(*v1.TLS)(nil),              // 2: servora.security.tls.v1.TLS
+	(Scheme)(0),                 // 0: servora.infra.consul.v1.Scheme
+	(*Consul)(nil),              // 1: servora.infra.consul.v1.Consul
+	(*durationpb.Duration)(nil), // 2: google.protobuf.Duration
+	(*v1.TLS)(nil),              // 3: servora.security.tls.v1.TLS
 }
 var file_servora_infra_consul_v1_config_proto_depIdxs = []int32{
-	1, // 0: servora.infra.consul.v1.Consul.timeout:type_name -> google.protobuf.Duration
-	2, // 1: servora.infra.consul.v1.Consul.tls:type_name -> servora.security.tls.v1.TLS
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0, // 0: servora.infra.consul.v1.Consul.scheme:type_name -> servora.infra.consul.v1.Scheme
+	2, // 1: servora.infra.consul.v1.Consul.timeout:type_name -> google.protobuf.Duration
+	3, // 2: servora.infra.consul.v1.Consul.tls:type_name -> servora.security.tls.v1.TLS
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_servora_infra_consul_v1_config_proto_init() }
@@ -170,13 +231,14 @@ func file_servora_infra_consul_v1_config_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_servora_infra_consul_v1_config_proto_rawDesc), len(file_servora_infra_consul_v1_config_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   1,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_servora_infra_consul_v1_config_proto_goTypes,
 		DependencyIndexes: file_servora_infra_consul_v1_config_proto_depIdxs,
+		EnumInfos:         file_servora_infra_consul_v1_config_proto_enumTypes,
 		MessageInfos:      file_servora_infra_consul_v1_config_proto_msgTypes,
 	}.Build()
 	File_servora_infra_consul_v1_config_proto = out.File

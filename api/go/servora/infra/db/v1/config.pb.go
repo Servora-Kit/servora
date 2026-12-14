@@ -7,6 +7,7 @@
 package dbv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
 	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -23,13 +24,11 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Database 定义通用关系型数据库驱动与连接串配置（对应顶层 database 配置段）。
+// Database 定义通用关系型数据库连接配置（对应顶层 database 配置段）。
 type Database struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 数据库驱动名称（如 postgresql、mysql、sqlite3）
-	Driver string `protobuf:"bytes,1,opt,name=driver,proto3" json:"driver,omitempty"`
-	// 数据库连接串（DSN）
-	Source        string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	// 带协议前缀的数据库连接串（支持 postgres://、postgresql://、pgx://、mysql://、sqlite://、sqlite3://，日志自动脱敏）。
+	Dsn           string `protobuf:"bytes,1,opt,name=dsn,proto3" json:"dsn,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -64,16 +63,9 @@ func (*Database) Descriptor() ([]byte, []int) {
 	return file_servora_infra_db_v1_config_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *Database) GetDriver() string {
+func (x *Database) GetDsn() string {
 	if x != nil {
-		return x.Driver
-	}
-	return ""
-}
-
-func (x *Database) GetSource() string {
-	if x != nil {
-		return x.Source
+		return x.Dsn
 	}
 	return ""
 }
@@ -82,10 +74,9 @@ var File_servora_infra_db_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_infra_db_v1_config_proto_rawDesc = "" +
 	"\n" +
-	" servora/infra/db/v1/config.proto\x12\x13servora.infra.db.v1\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\"H\n" +
-	"\bDatabase\x12\x16\n" +
-	"\x06driver\x18\x01 \x01(\tR\x06driver\x12\x1e\n" +
-	"\x06source\x18\x02 \x01(\tB\x06ڶ\x1a\x02z\x00R\x06source:\x04\x80\xce\x18\x01B@Z>github.com/Servora-Kit/servora/api/go/servora/infra/db/v1;dbv1b\x06proto3"
+	" servora/infra/db/v1/config.proto\x12\x13servora.infra.db.v1\x1a\x1bbuf/validate/validate.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\"1\n" +
+	"\bDatabase\x12\x1f\n" +
+	"\x03dsn\x18\x01 \x01(\tB\r\xbaH\x04r\x02\x10\x01ڶ\x1a\x02z\x00R\x03dsn:\x04\x80\xce\x18\x01B@Z>github.com/Servora-Kit/servora/api/go/servora/infra/db/v1;dbv1b\x06proto3"
 
 var (
 	file_servora_infra_db_v1_config_proto_rawDescOnce sync.Once

@@ -9,6 +9,7 @@ package clickhousepb
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
+	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	v1 "github.com/Servora-Kit/servora/api/go/servora/security/tls/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -25,6 +26,67 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Compression 定义 ClickHouse 原生协议支持的块传输压缩算法。
+type Compression int32
+
+const (
+	// 未指定（默认不启用压缩）。
+	Compression_COMPRESSION_UNSPECIFIED Compression = 0
+	// 显式关闭压缩。
+	Compression_COMPRESSION_NONE Compression = 1
+	// LZ4 快速压缩。
+	Compression_COMPRESSION_LZ4 Compression = 2
+	// LZ4HC 高压缩比压缩。
+	Compression_COMPRESSION_LZ4HC Compression = 3
+	// ZSTD 压缩。
+	Compression_COMPRESSION_ZSTD Compression = 4
+)
+
+// Enum value maps for Compression.
+var (
+	Compression_name = map[int32]string{
+		0: "COMPRESSION_UNSPECIFIED",
+		1: "COMPRESSION_NONE",
+		2: "COMPRESSION_LZ4",
+		3: "COMPRESSION_LZ4HC",
+		4: "COMPRESSION_ZSTD",
+	}
+	Compression_value = map[string]int32{
+		"COMPRESSION_UNSPECIFIED": 0,
+		"COMPRESSION_NONE":        1,
+		"COMPRESSION_LZ4":         2,
+		"COMPRESSION_LZ4HC":       3,
+		"COMPRESSION_ZSTD":        4,
+	}
+)
+
+func (x Compression) Enum() *Compression {
+	p := new(Compression)
+	*p = x
+	return p
+}
+
+func (x Compression) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Compression) Descriptor() protoreflect.EnumDescriptor {
+	return file_servora_infra_clickhouse_v1_config_proto_enumTypes[0].Descriptor()
+}
+
+func (Compression) Type() protoreflect.EnumType {
+	return &file_servora_infra_clickhouse_v1_config_proto_enumTypes[0]
+}
+
+func (x Compression) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Compression.Descriptor instead.
+func (Compression) EnumDescriptor() ([]byte, []int) {
+	return file_servora_infra_clickhouse_v1_config_proto_rawDescGZIP(), []int{0}
+}
+
 // ClickHouse 定义 ClickHouse 原生协议客户端连接池配置（对应顶层 clickhouse 配置段）。
 type ClickHouse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -34,7 +96,7 @@ type ClickHouse struct {
 	Database string `protobuf:"bytes,2,opt,name=database,proto3" json:"database,omitempty"`
 	// 登录用户名。
 	Username string `protobuf:"bytes,3,opt,name=username,proto3" json:"username,omitempty"`
-	// 登录密码。
+	// 登录密码（日志自动脱敏）。
 	Password string `protobuf:"bytes,4,opt,name=password,proto3" json:"password,omitempty"`
 	// 建连超时时间（默认 10s）。
 	DialTimeout *durationpb.Duration `protobuf:"bytes,5,opt,name=dial_timeout,json=dialTimeout,proto3" json:"dial_timeout,omitempty"`
@@ -48,8 +110,8 @@ type ClickHouse struct {
 	ConnMaxLifetime *durationpb.Duration `protobuf:"bytes,9,opt,name=conn_max_lifetime,json=connMaxLifetime,proto3" json:"conn_max_lifetime,omitempty"`
 	// 可选 TLS 传输加密配置。
 	Tls *v1.TLS `protobuf:"bytes,10,opt,name=tls,proto3" json:"tls,omitempty"`
-	// 传输压缩算法（none / lz4 / zstd，默认 none）。
-	Compression   *string `protobuf:"bytes,11,opt,name=compression,proto3,oneof" json:"compression,omitempty"`
+	// 传输压缩算法（默认不启用压缩）。
+	Compression   Compression `protobuf:"varint,11,opt,name=compression,proto3,enum=servora.infra.clickhouse.v1.Compression" json:"compression,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -154,24 +216,24 @@ func (x *ClickHouse) GetTls() *v1.TLS {
 	return nil
 }
 
-func (x *ClickHouse) GetCompression() string {
-	if x != nil && x.Compression != nil {
-		return *x.Compression
+func (x *ClickHouse) GetCompression() Compression {
+	if x != nil {
+		return x.Compression
 	}
-	return ""
+	return Compression_COMPRESSION_UNSPECIFIED
 }
 
 var File_servora_infra_clickhouse_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_infra_clickhouse_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"(servora/infra/clickhouse/v1/config.proto\x12\x1bservora.infra.clickhouse.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a$servora/security/tls/v1/config.proto\"\xf9\x04\n" +
+	"(servora/infra/clickhouse/v1/config.proto\x12\x1bservora.infra.clickhouse.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\x1a$servora/security/tls/v1/config.proto\"\x94\x05\n" +
 	"\n" +
 	"ClickHouse\x12\x1e\n" +
 	"\x05addrs\x18\x01 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\x05addrs\x12\x1a\n" +
 	"\bdatabase\x18\x02 \x01(\tR\bdatabase\x12\x1a\n" +
-	"\busername\x18\x03 \x01(\tR\busername\x12\x1a\n" +
-	"\bpassword\x18\x04 \x01(\tR\bpassword\x12G\n" +
+	"\busername\x18\x03 \x01(\tR\busername\x12\"\n" +
+	"\bpassword\x18\x04 \x01(\tB\x06ڶ\x1a\x02z\x00R\bpassword\x12G\n" +
 	"\fdial_timeout\x18\x05 \x01(\v2\x19.google.protobuf.DurationB\t\x8a\xce\x18\x05\n" +
 	"\x0310sR\vdialTimeout\x12G\n" +
 	"\fread_timeout\x18\x06 \x01(\v2\x19.google.protobuf.DurationB\t\x8a\xce\x18\x05\n" +
@@ -183,14 +245,17 @@ const file_servora_infra_clickhouse_v1_config_proto_rawDesc = "" +
 	"\x11conn_max_lifetime\x18\t \x01(\v2\x19.google.protobuf.DurationB\b\x8a\xce\x18\x04\n" +
 	"\x025mR\x0fconnMaxLifetime\x12.\n" +
 	"\x03tls\x18\n" +
-	" \x01(\v2\x1c.servora.security.tls.v1.TLSR\x03tls\x121\n" +
-	"\vcompression\x18\v \x01(\tB\n" +
-	"\x8a\xce\x18\x06\n" +
-	"\x04noneH\x02R\vcompression\x88\x01\x01:\x12\x80\xce\x18\x01\x92\xce\x18\n" +
+	" \x01(\v2\x1c.servora.security.tls.v1.TLSR\x03tls\x12T\n" +
+	"\vcompression\x18\v \x01(\x0e2(.servora.infra.clickhouse.v1.CompressionB\b\xbaH\x05\x82\x01\x02\x10\x01R\vcompression:\x12\x80\xce\x18\x01\x92\xce\x18\n" +
 	"clickhouseB\x11\n" +
 	"\x0f_max_open_connsB\x11\n" +
-	"\x0f_max_idle_connsB\x0e\n" +
-	"\f_compressionBPZNgithub.com/Servora-Kit/servora/api/go/servora/infra/clickhouse/v1;clickhousepbb\x06proto3"
+	"\x0f_max_idle_conns*\x82\x01\n" +
+	"\vCompression\x12\x1b\n" +
+	"\x17COMPRESSION_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10COMPRESSION_NONE\x10\x01\x12\x13\n" +
+	"\x0fCOMPRESSION_LZ4\x10\x02\x12\x15\n" +
+	"\x11COMPRESSION_LZ4HC\x10\x03\x12\x14\n" +
+	"\x10COMPRESSION_ZSTD\x10\x04BPZNgithub.com/Servora-Kit/servora/api/go/servora/infra/clickhouse/v1;clickhousepbb\x06proto3"
 
 var (
 	file_servora_infra_clickhouse_v1_config_proto_rawDescOnce sync.Once
@@ -204,22 +269,25 @@ func file_servora_infra_clickhouse_v1_config_proto_rawDescGZIP() []byte {
 	return file_servora_infra_clickhouse_v1_config_proto_rawDescData
 }
 
+var file_servora_infra_clickhouse_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_servora_infra_clickhouse_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_servora_infra_clickhouse_v1_config_proto_goTypes = []any{
-	(*ClickHouse)(nil),          // 0: servora.infra.clickhouse.v1.ClickHouse
-	(*durationpb.Duration)(nil), // 1: google.protobuf.Duration
-	(*v1.TLS)(nil),              // 2: servora.security.tls.v1.TLS
+	(Compression)(0),            // 0: servora.infra.clickhouse.v1.Compression
+	(*ClickHouse)(nil),          // 1: servora.infra.clickhouse.v1.ClickHouse
+	(*durationpb.Duration)(nil), // 2: google.protobuf.Duration
+	(*v1.TLS)(nil),              // 3: servora.security.tls.v1.TLS
 }
 var file_servora_infra_clickhouse_v1_config_proto_depIdxs = []int32{
-	1, // 0: servora.infra.clickhouse.v1.ClickHouse.dial_timeout:type_name -> google.protobuf.Duration
-	1, // 1: servora.infra.clickhouse.v1.ClickHouse.read_timeout:type_name -> google.protobuf.Duration
-	1, // 2: servora.infra.clickhouse.v1.ClickHouse.conn_max_lifetime:type_name -> google.protobuf.Duration
-	2, // 3: servora.infra.clickhouse.v1.ClickHouse.tls:type_name -> servora.security.tls.v1.TLS
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	2, // 0: servora.infra.clickhouse.v1.ClickHouse.dial_timeout:type_name -> google.protobuf.Duration
+	2, // 1: servora.infra.clickhouse.v1.ClickHouse.read_timeout:type_name -> google.protobuf.Duration
+	2, // 2: servora.infra.clickhouse.v1.ClickHouse.conn_max_lifetime:type_name -> google.protobuf.Duration
+	3, // 3: servora.infra.clickhouse.v1.ClickHouse.tls:type_name -> servora.security.tls.v1.TLS
+	0, // 4: servora.infra.clickhouse.v1.ClickHouse.compression:type_name -> servora.infra.clickhouse.v1.Compression
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_servora_infra_clickhouse_v1_config_proto_init() }
@@ -233,13 +301,14 @@ func file_servora_infra_clickhouse_v1_config_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_servora_infra_clickhouse_v1_config_proto_rawDesc), len(file_servora_infra_clickhouse_v1_config_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   1,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_servora_infra_clickhouse_v1_config_proto_goTypes,
 		DependencyIndexes: file_servora_infra_clickhouse_v1_config_proto_depIdxs,
+		EnumInfos:         file_servora_infra_clickhouse_v1_config_proto_enumTypes,
 		MessageInfos:      file_servora_infra_clickhouse_v1_config_proto_msgTypes,
 	}.Build()
 	File_servora_infra_clickhouse_v1_config_proto = out.File

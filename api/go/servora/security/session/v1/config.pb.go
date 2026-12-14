@@ -24,6 +24,63 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// SameSite 定义会话 Cookie 的跨站携带策略。
+type SameSite int32
+
+const (
+	// 未指定（默认采用 Lax）。
+	SameSite_SAME_SITE_UNSPECIFIED SameSite = 0
+	// Lax 模式。
+	SameSite_SAME_SITE_LAX SameSite = 1
+	// Strict 模式。
+	SameSite_SAME_SITE_STRICT SameSite = 2
+	// None 模式（必须同时启用 Secure）。
+	SameSite_SAME_SITE_NONE SameSite = 3
+)
+
+// Enum value maps for SameSite.
+var (
+	SameSite_name = map[int32]string{
+		0: "SAME_SITE_UNSPECIFIED",
+		1: "SAME_SITE_LAX",
+		2: "SAME_SITE_STRICT",
+		3: "SAME_SITE_NONE",
+	}
+	SameSite_value = map[string]int32{
+		"SAME_SITE_UNSPECIFIED": 0,
+		"SAME_SITE_LAX":         1,
+		"SAME_SITE_STRICT":      2,
+		"SAME_SITE_NONE":        3,
+	}
+)
+
+func (x SameSite) Enum() *SameSite {
+	p := new(SameSite)
+	*p = x
+	return p
+}
+
+func (x SameSite) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SameSite) Descriptor() protoreflect.EnumDescriptor {
+	return file_servora_security_session_v1_config_proto_enumTypes[0].Descriptor()
+}
+
+func (SameSite) Type() protoreflect.EnumType {
+	return &file_servora_security_session_v1_config_proto_enumTypes[0]
+}
+
+func (x SameSite) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SameSite.Descriptor instead.
+func (SameSite) EnumDescriptor() ([]byte, []int) {
+	return file_servora_security_session_v1_config_proto_rawDescGZIP(), []int{0}
+}
+
 // Session 定义应用独立的 HTTP 会话配置（对应顶层 session 配置段，持久化存储由应用注入）。
 type Session struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -101,8 +158,8 @@ type Cookie struct {
 	Secure *bool `protobuf:"varint,4,opt,name=secure,proto3,oneof" json:"secure,omitempty"`
 	// 是否启用 HttpOnly 属性；省略时默认为 true。
 	HttpOnly *bool `protobuf:"varint,5,opt,name=http_only,json=httpOnly,proto3,oneof" json:"http_only,omitempty"`
-	// SameSite 策略（支持 "lax"、"strict"、"none"，默认 "lax"）。
-	SameSite *string `protobuf:"bytes,6,opt,name=same_site,json=sameSite,proto3,oneof" json:"same_site,omitempty"`
+	// SameSite 策略（默认采用 Lax）。
+	SameSite SameSite `protobuf:"varint,6,opt,name=same_site,json=sameSite,proto3,enum=servora.security.session.v1.SameSite" json:"same_site,omitempty"`
 	// 关闭浏览器后是否持久化保留会话 Cookie。
 	Persist       *bool `protobuf:"varint,7,opt,name=persist,proto3,oneof" json:"persist,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -174,11 +231,11 @@ func (x *Cookie) GetHttpOnly() bool {
 	return false
 }
 
-func (x *Cookie) GetSameSite() string {
-	if x != nil && x.SameSite != nil {
-		return *x.SameSite
+func (x *Cookie) GetSameSite() SameSite {
+	if x != nil {
+		return x.SameSite
 	}
-	return ""
+	return SameSite_SAME_SITE_UNSPECIFIED
 }
 
 func (x *Cookie) GetPersist() bool {
@@ -197,26 +254,28 @@ const file_servora_security_session_v1_config_proto_rawDesc = "" +
 	"\blifetime\x18\x01 \x01(\v2\x19.google.protobuf.DurationB\t\x8a\xce\x18\x05\n" +
 	"\x0324hR\blifetime\x12<\n" +
 	"\fidle_timeout\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\vidleTimeout\x12C\n" +
-	"\x06cookie\x18\x03 \x01(\v2#.servora.security.session.v1.CookieB\x06\x8a\xce\x18\x02\x10\x01R\x06cookie:\x04\x80\xce\x18\x01\"\xba\x02\n" +
+	"\x06cookie\x18\x03 \x01(\v2#.servora.security.session.v1.CookieB\x06\x8a\xce\x18\x02\x10\x01R\x06cookie:\x04\x80\xce\x18\x01\"\xcd\x02\n" +
 	"\x06Cookie\x12&\n" +
 	"\x04name\x18\x01 \x01(\tB\r\xbaH\x04r\x02\x10\x01\x8a\xce\x18\x02\x10\x01H\x00R\x04name\x88\x01\x01\x12 \n" +
 	"\x04path\x18\x02 \x01(\tB\a\x8a\xce\x18\x03\n" +
 	"\x01/H\x01R\x04path\x88\x01\x01\x12\x16\n" +
 	"\x06domain\x18\x03 \x01(\tR\x06domain\x12\x1b\n" +
 	"\x06secure\x18\x04 \x01(\bH\x02R\x06secure\x88\x01\x01\x12 \n" +
-	"\thttp_only\x18\x05 \x01(\bH\x03R\bhttpOnly\x88\x01\x01\x12+\n" +
-	"\tsame_site\x18\x06 \x01(\tB\t\x8a\xce\x18\x05\n" +
-	"\x03laxH\x04R\bsameSite\x88\x01\x01\x12\x1d\n" +
-	"\apersist\x18\a \x01(\bH\x05R\apersist\x88\x01\x01B\a\n" +
+	"\thttp_only\x18\x05 \x01(\bH\x03R\bhttpOnly\x88\x01\x01\x12L\n" +
+	"\tsame_site\x18\x06 \x01(\x0e2%.servora.security.session.v1.SameSiteB\b\xbaH\x05\x82\x01\x02\x10\x01R\bsameSite\x12\x1d\n" +
+	"\apersist\x18\a \x01(\bH\x04R\apersist\x88\x01\x01B\a\n" +
 	"\x05_nameB\a\n" +
 	"\x05_pathB\t\n" +
 	"\a_secureB\f\n" +
 	"\n" +
-	"_http_onlyB\f\n" +
+	"_http_onlyB\n" +
 	"\n" +
-	"_same_siteB\n" +
-	"\n" +
-	"\b_persistBMZKgithub.com/Servora-Kit/servora/api/go/servora/security/session/v1;sessionv1b\x06proto3"
+	"\b_persist*b\n" +
+	"\bSameSite\x12\x19\n" +
+	"\x15SAME_SITE_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rSAME_SITE_LAX\x10\x01\x12\x14\n" +
+	"\x10SAME_SITE_STRICT\x10\x02\x12\x12\n" +
+	"\x0eSAME_SITE_NONE\x10\x03BMZKgithub.com/Servora-Kit/servora/api/go/servora/security/session/v1;sessionv1b\x06proto3"
 
 var (
 	file_servora_security_session_v1_config_proto_rawDescOnce sync.Once
@@ -230,21 +289,24 @@ func file_servora_security_session_v1_config_proto_rawDescGZIP() []byte {
 	return file_servora_security_session_v1_config_proto_rawDescData
 }
 
+var file_servora_security_session_v1_config_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_servora_security_session_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_servora_security_session_v1_config_proto_goTypes = []any{
-	(*Session)(nil),             // 0: servora.security.session.v1.Session
-	(*Cookie)(nil),              // 1: servora.security.session.v1.Cookie
-	(*durationpb.Duration)(nil), // 2: google.protobuf.Duration
+	(SameSite)(0),               // 0: servora.security.session.v1.SameSite
+	(*Session)(nil),             // 1: servora.security.session.v1.Session
+	(*Cookie)(nil),              // 2: servora.security.session.v1.Cookie
+	(*durationpb.Duration)(nil), // 3: google.protobuf.Duration
 }
 var file_servora_security_session_v1_config_proto_depIdxs = []int32{
-	2, // 0: servora.security.session.v1.Session.lifetime:type_name -> google.protobuf.Duration
-	2, // 1: servora.security.session.v1.Session.idle_timeout:type_name -> google.protobuf.Duration
-	1, // 2: servora.security.session.v1.Session.cookie:type_name -> servora.security.session.v1.Cookie
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	3, // 0: servora.security.session.v1.Session.lifetime:type_name -> google.protobuf.Duration
+	3, // 1: servora.security.session.v1.Session.idle_timeout:type_name -> google.protobuf.Duration
+	2, // 2: servora.security.session.v1.Session.cookie:type_name -> servora.security.session.v1.Cookie
+	0, // 3: servora.security.session.v1.Cookie.same_site:type_name -> servora.security.session.v1.SameSite
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_servora_security_session_v1_config_proto_init() }
@@ -258,13 +320,14 @@ func file_servora_security_session_v1_config_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_servora_security_session_v1_config_proto_rawDesc), len(file_servora_security_session_v1_config_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_servora_security_session_v1_config_proto_goTypes,
 		DependencyIndexes: file_servora_security_session_v1_config_proto_depIdxs,
+		EnumInfos:         file_servora_security_session_v1_config_proto_enumTypes,
 		MessageInfos:      file_servora_security_session_v1_config_proto_msgTypes,
 	}.Build()
 	File_servora_security_session_v1_config_proto = out.File

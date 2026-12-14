@@ -18,6 +18,7 @@ import (
 func config() *sessionpb.Session {
 	return &sessionpb.Session{Lifetime: durationpb.New(time.Hour), IdleTimeout: durationpb.New(10 * time.Minute), Cookie: &sessionpb.Cookie{Name: proto.String("__Host-test")}}
 }
+
 func newManager(t *testing.T) (*scs.SessionManager, *memstore.MemStore) {
 	t.Helper()
 	store := memstore.NewWithCleanupInterval(0)
@@ -36,7 +37,12 @@ func TestConfigurationValidationAndIsolation(t *testing.T) {
 		func(c *sessionpb.Session) { c.Cookie.Domain = "example.test" },
 		func(c *sessionpb.Session) { c.Cookie.Path = proto.String("/account") },
 		func(c *sessionpb.Session) { c.Cookie.Secure = proto.Bool(false) },
-		func(c *sessionpb.Session) { c.Cookie.SameSite = proto.String("invalid") },
+		func(c *sessionpb.Session) {
+			c.Cookie.Name = proto.String("plain")
+			c.Cookie.Secure = proto.Bool(false)
+			c.Cookie.SameSite = sessionpb.SameSite_SAME_SITE_NONE
+		},
+		func(c *sessionpb.Session) { c.Cookie.SameSite = sessionpb.SameSite(99) },
 	} {
 		c := config()
 		change(c)
@@ -44,6 +50,23 @@ func TestConfigurationValidationAndIsolation(t *testing.T) {
 			t.Fatalf("accepted config=%v", c)
 		}
 	}
+
+	for _, tc := range []struct {
+		mode sessionpb.SameSite
+		want http.SameSite
+	}{
+		{mode: sessionpb.SameSite_SAME_SITE_LAX, want: http.SameSiteLaxMode},
+		{mode: sessionpb.SameSite_SAME_SITE_STRICT, want: http.SameSiteStrictMode},
+		{mode: sessionpb.SameSite_SAME_SITE_NONE, want: http.SameSiteNoneMode},
+	} {
+		c := config()
+		c.Cookie.SameSite = tc.mode
+		m, err := New(c, memstore.NewWithCleanupInterval(0))
+		if err != nil || m.Cookie.SameSite != tc.want {
+			t.Fatalf("New(SameSite=%v) = (%v, %v), want %v", tc.mode, m, err, tc.want)
+		}
+	}
+
 	one, _ := newManager(t)
 	two, _ := newManager(t)
 	LoadAndSave(one)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

@@ -44,7 +44,7 @@ func TestIntegration_SqliteExecWithTrace(t *testing.T) {
 
 	capture := &attrCaptureHandler{}
 	wrapped, err := servoraent.NewDriver(
-		&dbv1.Database{Driver: "sqlite"},
+		&dbv1.Database{Dsn: "sqlite://:memory:"},
 		servoraent.WithDB(db),
 		servoraent.WithTracing(slog.New(capture)),
 	)

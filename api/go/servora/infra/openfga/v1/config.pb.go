@@ -9,6 +9,7 @@ package openfgaconfpb
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/Servora-Kit/servora/api/go/servora/conf/v1"
+	_ "github.com/Servora-Kit/servora/api/go/servora/redact/v3"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -32,7 +33,7 @@ type OpenFGA struct {
 	StoreId *string `protobuf:"bytes,2,opt,name=store_id,json=storeId,proto3,oneof" json:"store_id,omitempty"`
 	// 可选固定授权模型 ID；留空时由 OpenFGA 使用最新模型或由启动时自动解析。
 	ModelId string `protobuf:"bytes,3,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	// 可选 Bearer API 访问令牌。
+	// 可选 Bearer API 访问令牌（日志自动脱敏）。
 	ApiToken string `protobuf:"bytes,4,opt,name=api_token,json=apiToken,proto3" json:"api_token,omitempty"`
 	// 目标 Store 名称（当 store_id 未指定时按名称动态解析唯一 Store）。
 	StoreName     string `protobuf:"bytes,5,opt,name=store_name,json=storeName,proto3" json:"store_name,omitempty"`
@@ -109,12 +110,12 @@ var File_servora_infra_openfga_v1_config_proto protoreflect.FileDescriptor
 
 const file_servora_infra_openfga_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"%servora/infra/openfga/v1/config.proto\x12\x18servora.infra.openfga.v1\x1a\x1bbuf/validate/validate.proto\x1a!servora/conf/v1/annotations.proto\"\xf0\x02\n" +
+	"%servora/infra/openfga/v1/config.proto\x12\x18servora.infra.openfga.v1\x1a\x1bbuf/validate/validate.proto\x1a!servora/conf/v1/annotations.proto\x1a\x1eservora/redact/v3/redact.proto\"\xf8\x02\n" +
 	"\aOpenFGA\x12+\n" +
 	"\aapi_url\x18\x01 \x01(\tB\r\xbaH\x04r\x02\x10\x01\x8a\xce\x18\x02\x10\x01H\x00R\x06apiUrl\x88\x01\x01\x12\x1e\n" +
 	"\bstore_id\x18\x02 \x01(\tH\x01R\astoreId\x88\x01\x01\x12\x19\n" +
-	"\bmodel_id\x18\x03 \x01(\tR\amodelId\x12\x1b\n" +
-	"\tapi_token\x18\x04 \x01(\tR\bapiToken\x12\x1d\n" +
+	"\bmodel_id\x18\x03 \x01(\tR\amodelId\x12#\n" +
+	"\tapi_token\x18\x04 \x01(\tB\x06ڶ\x1a\x02z\x00R\bapiToken\x12\x1d\n" +
 	"\n" +
 	"store_name\x18\x05 \x01(\tR\tstoreName:\xa7\x01\xbaH\x94\x01\x1a\x91\x01\n" +
 	"\x1dopenfga.store_target_required\x12\"store_id or store_name is required\x1aL(has(this.store_id) && size(this.store_id) > 0) || size(this.store_name) > 0\x80\xce\x18\x01\x92\xce\x18\aopenfgaB\n" +

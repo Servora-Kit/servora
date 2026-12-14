@@ -13,6 +13,7 @@ import (
 	openfgaconfpb "github.com/Servora-Kit/servora/api/go/servora/infra/openfga/v1"
 	fgaclient "github.com/openfga/go-sdk/client"
 	fgacredentials "github.com/openfga/go-sdk/credentials"
+	"google.golang.org/protobuf/proto"
 )
 
 const discoveryTimeout = 10 * time.Second
@@ -23,10 +24,11 @@ const discoveryTimeout = 10 * time.Second
 // an empty model_id unset. When store_id is omitted and store_name is set,
 // construction resolves the unique store ID by exact name and, if model_id is
 // empty, resolves the store's latest authorization model ID.
-func New(config *openfgaconfpb.OpenFGA) (*fgaclient.OpenFgaClient, error) {
-	if config == nil {
+func New(cfg *openfgaconfpb.OpenFGA) (*fgaclient.OpenFgaClient, error) {
+	if cfg == nil {
 		return nil, fmt.Errorf("openfga: config is nil")
 	}
+	config := proto.Clone(cfg).(*openfgaconfpb.OpenFGA)
 	if err := config.Apply(); err != nil {
 		return nil, fmt.Errorf("openfga: config: %w", err)
 	}

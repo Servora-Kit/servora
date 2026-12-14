@@ -5,9 +5,24 @@ package servora.infra.clickhouse.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/duration.proto";
 import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
 import "servora/security/tls/v1/config.proto";
 
 option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/clickhouse/v1;clickhousepb";
+
+// Compression 定义 ClickHouse 原生协议支持的块传输压缩算法。
+enum Compression {
+  // 未指定（默认不启用压缩）。
+  COMPRESSION_UNSPECIFIED = 0;
+  // 显式关闭压缩。
+  COMPRESSION_NONE = 1;
+  // LZ4 快速压缩。
+  COMPRESSION_LZ4 = 2;
+  // LZ4HC 高压缩比压缩。
+  COMPRESSION_LZ4HC = 3;
+  // ZSTD 压缩。
+  COMPRESSION_ZSTD = 4;
+}
 
 // ClickHouse 定义 ClickHouse 原生协议客户端连接池配置（对应顶层 clickhouse 配置段）。
 message ClickHouse {
@@ -20,8 +35,8 @@ message ClickHouse {
   string database = 2;
   // 登录用户名。
   string username = 3;
-  // 登录密码。
-  string password = 4;
+  // 登录密码（日志自动脱敏）。
+  string password = 4 [(servora.redact.v3.value).string = ""];
   // 建连超时时间（默认 10s）。
   google.protobuf.Duration dial_timeout = 5 [(servora.conf.v1.field) = {default: "10s"}];
   // 查询读取超时时间（默认 30s）。
@@ -34,6 +49,6 @@ message ClickHouse {
   google.protobuf.Duration conn_max_lifetime = 9 [(servora.conf.v1.field) = {default: "5m"}];
   // 可选 TLS 传输加密配置。
   servora.security.tls.v1.TLS tls = 10;
-  // 传输压缩算法（none / lz4 / zstd，默认 none）。
-  optional string compression = 11 [(servora.conf.v1.field) = {default: "none"}];
+  // 传输压缩算法（默认不启用压缩）。
+  Compression compression = 11 [(buf.validate.field).enum.defined_only = true];
 }
