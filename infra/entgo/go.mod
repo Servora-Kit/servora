@@ -2,7 +2,7 @@ module github.com/Servora-Kit/servora/infra/entgo
 
 go 1.27.3
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	entgo.io/ent v0.14.6
