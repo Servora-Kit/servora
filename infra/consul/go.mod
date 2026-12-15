@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Servora-Kit/servora v0.18.1
+	github.com/Servora-Kit/servora v0.19.0
 	github.com/hashicorp/consul/api v1.35.1
 	google.golang.org/protobuf v1.36.12
 )

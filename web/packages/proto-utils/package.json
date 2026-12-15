@@ -1,6 +1,6 @@
 {
   "name": "@servora/proto-utils",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Servora Proto 工具：ProtoJSON、HTTP/SSE/WebSocket 传输客户端、AIP CRUD 查询构建与 Kratos 错误解析",
   "type": "module",
   "exports": {
