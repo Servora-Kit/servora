@@ -94,51 +94,11 @@ language = "system"
 files = '^web/.*\.(ts|mts|mjs|js|json)$'
 stages = ["pre-commit"]
 
+# 本地 pre-push 仅保留秒级锁版本校验；27 模块全量 build / lint-go / lint-proto / gen-check 统一由 GitHub Actions ci.yml 执行。
 [[repos.hooks]]
 id = "verify-versions"
 name = "just verify-versions"
 entry = "just verify-versions"
-language = "system"
-env = { GOWORK = "off" }
-pass_filenames = false
-always_run = true
-stages = ["pre-push"]
-
-[[repos.hooks]]
-id = "go-build-nocgo"
-name = "just build (CGO_ENABLED=0)"
-entry = "just build"
-language = "system"
-env = { CGO_ENABLED = "0", GOWORK = "off" }
-pass_filenames = false
-always_run = true
-stages = ["pre-push"]
-
-[[repos.hooks]]
-id = "lint-go"
-name = "just lint-go"
-entry = "just lint-go"
-language = "system"
-env = { GOWORK = "off" }
-pass_filenames = false
-always_run = true
-stages = ["pre-push"]
-
-[[repos.hooks]]
-id = "lint-proto"
-name = "just lint-proto"
-entry = "just lint-proto"
-language = "system"
-pass_filenames = false
-always_run = true
-stages = ["pre-push"]
-
-# 0.x 阶段关闭 buf-breaking 自动拦截（保留手动 just breaking），待 v1.0.0 发布前恢复
-
-[[repos.hooks]]
-id = "gen-check"
-name = "just gen-check"
-entry = "just gen-check"
 language = "system"
 env = { GOWORK = "off" }
 pass_filenames = false
