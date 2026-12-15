@@ -5,7 +5,7 @@ import (
 	stdhttp "net/http"
 )
 
-// TODO(https://github.com/go-kratos/kratos/pull/3912): 待上游合入发版并升级 Kratos 后移除本过渡文件，详见仓库根目录 TODO.md。
+// TODO: (https://github.com/go-kratos/kratos/pull/3912): 待上游合入发版并升级 Kratos 后移除本过渡文件，详见仓库根目录 TODO.md。
 
 type requestContextKey struct{}
 
