@@ -1,0 +1,27 @@
+//go:build wireinject
+// +build wireinject
+
+package main
+
+import (
+	corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
+	"github.com/Servora-Kit/servora/bootstrap"
+	svrwire "github.com/Servora-Kit/servora/wire"
+	"{{.ServiceImportPrefix}}/internal/server"
+	"github.com/go-kratos/kratos/v3"
+	"github.com/google/wire"
+)
+
+func wireApp(
+	*bootstrap.Runtime,
+	*serverv1.Server,
+	*corsv1.CORS,
+) (*kratos.App, func(), error) {
+	panic(wire.Build(
+		svrwire.ProviderSet,
+		server.ProviderSet,
+		// Add data.ProviderSet, biz.ProviderSet, and service.ProviderSet here once you add domain resources.
+		newApp,
+	))
+}

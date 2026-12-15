@@ -1,0 +1,63 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+
+	corsv1 "github.com/Servora-Kit/servora/api/go/servora/transport/http/cors/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
+	"github.com/Servora-Kit/servora/bootstrap"
+	"github.com/go-kratos/kratos/v3"
+	"github.com/go-kratos/kratos/v3/transport/grpc"
+	"github.com/go-kratos/kratos/v3/transport/http"
+)
+
+var (
+	Name     = "{{.ServiceName}}.service"
+	Version  = "dev"
+	flagconf string
+)
+
+func init() {
+	flag.StringVar(&flagconf, "conf", "./configs", "config path, eg: -conf ./configs")
+}
+
+func newApp(
+	rt *bootstrap.Runtime,
+	gs *grpc.Server,
+	hs *http.Server,
+) *kratos.App {
+	return rt.NewApp(
+		kratos.Server(gs, hs),
+	)
+}
+
+func main() {
+	flag.Parse()
+	if err := run(); err != nil {
+		panic(err)
+	}
+}
+
+func run() error {
+	rt, err := bootstrap.NewRuntime(
+		flagconf,
+		bootstrap.Name(Name),
+		bootstrap.Version(Version),
+	)
+	if err != nil {
+		return err
+	}
+
+	serverCfg := &serverv1.Server{}
+	corsCfg := &corsv1.CORS{}
+	if err := bootstrap.Scan(rt, serverCfg, corsCfg); err != nil {
+		return errors.Join(fmt.Errorf("scan configs: %w", err), rt.Close(context.Background()))
+	}
+
+	return rt.Run(func() (*kratos.App, func(), error) {
+		return wireApp(rt, serverCfg, corsCfg)
+	})
+}

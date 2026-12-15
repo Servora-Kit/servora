@@ -1,0 +1,24 @@
+package server
+
+import (
+	"log/slog"
+
+	obsv1 "github.com/Servora-Kit/servora/api/go/servora/obs/v1"
+	serverv1 "github.com/Servora-Kit/servora/api/go/servora/transport/server/v1"
+	"github.com/Servora-Kit/servora/obs/metrics"
+	svrgrpc "github.com/Servora-Kit/servora/transport/server/grpc"
+	kgrpc "github.com/go-kratos/kratos/v3/transport/grpc"
+)
+
+// NewGRPCServer constructs the gRPC transport server.
+func NewGRPCServer(
+	c *serverv1.Server,
+	obs *obsv1.Observability,
+	m *metrics.Metrics,
+	l *slog.Logger,
+) (*kgrpc.Server, error) {
+	return svrgrpc.NewServer(
+		svrgrpc.WithConfig(c.GetGrpc()),
+		svrgrpc.WithObservability(obs, m, l.With("scope", "{{.ServiceName}}/server/grpc")),
+	)
+}

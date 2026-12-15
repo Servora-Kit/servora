@@ -1,0 +1,6 @@
+package server
+
+import "github.com/google/wire"
+
+// ProviderSet exposes HTTP and gRPC transport server providers.
+var ProviderSet = wire.NewSet(NewGRPCServer, NewHTTPServer)

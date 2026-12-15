@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package {{.ConfPackage}};
+
+import "servora/conf/v1/annotations.proto";
+
+option go_package = "{{.ServiceImportPrefix}}/internal/conf/gen;conf";
+
+// ServiceConfig 定义 {{.ServiceName}} 服务的私有运行时配置段。
+message ServiceConfig {
+  option (servora.conf.v1.section) = true;
+
+  // 示例功能开关（默认关闭）
+  bool debug_mode = 1;
+}

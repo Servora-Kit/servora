@@ -1,0 +1,7 @@
+server:
+  http:
+    listen:
+      addr: "${HTTP_ADDR:0.0.0.0:{{.HTTPPort}}}"
+  grpc:
+    listen:
+      addr: "${GRPC_ADDR:0.0.0.0:{{.GRPCPort}}}"
