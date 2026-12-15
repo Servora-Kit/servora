@@ -20,11 +20,45 @@
   <a href="https://deepwiki.com/Servora-Kit/servora"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki" /></a>
 </p>
 
-> 本框架的标准生产级应用与参考架构见 [Plateau](https://github.com/HoronLee/plateau)（涵盖统一 OIDC 身份中心、OpenFGA 关系授权、CloudEvents 全链路审计、声明式 MCP、多租户控制面与 Kubernetes 原生编排）。
+**Servora** 是一个以 ProtoBuf 为契约、高性能、模块化的 Go 快速开发框架。无论构建单体应用还是微服务项目，都能获得一致的契约驱动研发体验。
 
-**Servora** 是一个以 ProtoBuf 为契约、高性能、模块化的 Go 快速开发框架。无论您想构建一个单体应用还是微服务项目，Servora 都将是您的不二之选。
+当前环境要求 **Go 1.27.3+** 与 **Git**。
 
-当前 Servora 框架源码要求 **Go 1.27.3 或更新版本**。
+## 快速开始🏃‍♂️
+
+### 1. 30 秒创建并运行项目
+
+无需 Docker 或外部数据库，4 条命令即可启动内置 `TodoList` 示例的服务端：
+
+```bash
+go install github.com/Servora-Kit/servora/cmd/sva@latest
+
+sva new myapp          # 交互式选择单体 / 微服务布局（非交互可用: sva new myapp --layout monolith）
+cd myapp
+sva run --watch        # 编译并启动服务，源码变更自动热重载
+```
+
+启动后可直接体验：
+- **Scalar API 文档与在线调试**：打开 `http://localhost:8000/docs`（REST 接口 `http://localhost:8000/v1/todos`，gRPC `:9000`）
+- **启动前端联调（可选）**：另开终端执行 `pnpm install && pnpm --dir web run dev`（微服务布局为 `app/todo/web`），访问 `http://localhost:5173`
+
+### 2. 新增第一个契约接口
+
+首次执行代码生成前，可通过 [`mise`](https://mise.jdx.dev/) 在项目目录运行 `mise install` 一键安装固定版本的 `buf` 等工具（可运行 `sva doctor` 自检）：
+
+```bash
+sva add proto order/v1/order.proto        # 1. 生成 AIP-191 标准 Proto 契约
+sva add server proto/order/v1/order.proto # 2. 生成或增量补齐 Service 实现骨架
+sva gen                                   # 3. 一键生成 Go/TS SDK、配置、OpenAPI 与 Wire 装配
+```
+
+> 微服务布局（`micro`）下，可通过 `sva add service order` 新增独立服务并自动按端口段顺延分配端口。
+
+### 3. 官方模板与生产参考架构
+
+- **单体全栈模板**：[sva-layout-monolith](https://github.com/Servora-Kit/sva-layout-monolith)（根级 Go 服务 + `web/` 前端）
+- **微服务全栈模板**：[sva-layout-micro](https://github.com/Servora-Kit/sva-layout-micro)（`app/<service>/{service,web}` 多应用工作区）
+- **生产级参考架构**：[Plateau](https://github.com/HoronLee/plateau)（涵盖统一 OIDC 身份中心、OpenFGA 关系授权、CloudEvents 全链路审计、声明式 MCP、多租户控制面与 Kubernetes 原生编排）
 
 ## 特性✨
 
@@ -156,6 +190,7 @@ Servora 核心根模块保持纯净零治理 SDK 依赖与 DI 框架中立；服
 | 共享底层客户端与存储驱动 | `infra/k8s` / `infra/etcd` / `infra/consul` / `infra/nacos` / `infra/entgo` / `infra/gorm` / `infra/redis` / `infra/cache/redis` / `infra/kafka` / `infra/openfga` / `infra/clickhouse` / `infra/meilisearch` / `infra/s3` |
 | 令牌、会话与消息消费 | `security/jwt` / `security/session` / `security/session/postgres` / `transport/server/kafka` |
 | Google Wire 桥接（可选） | `wire`（`svrwire.ProviderSet`） |
+| 研发 CLI 工具 | `cmd/sva` |
 
 配置中心通过 `bootstrap.WithConfigSource(...)` / `config.WithRemoteSource(...)` 显式挂载，注册中心通过 `bootstrap.WithRegistry(...)` 显式挂载；若 YAML 中配置了对应段但未在代码中注入驱动，启动期立即报错拒绝静默忽略。
 
