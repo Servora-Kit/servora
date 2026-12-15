@@ -112,7 +112,9 @@ func BuildNewPlan(ctx context.Context, opts NewOptions) (*NewResult, error) {
 	srcScopePrefix := scopePrefixOf(srcAPIPkg)
 	targetScopePrefix := "@" + shortName + "/"
 
-	rewriteProjectFiles(files, srcModule, modulePath, srcAPIPkg, targetAPIPkg, srcScopePrefix, targetScopePrefix)
+	if err := rewriteProjectFiles(files, srcModule, modulePath, srcAPIPkg, targetAPIPkg, srcScopePrefix, targetScopePrefix); err != nil {
+		return nil, err
+	}
 
 	var emptyDirs []string
 	if opts.Clean {
@@ -332,30 +334,6 @@ func scopePrefixOf(pkg string) string {
 	return ""
 }
 
-func rewriteProjectFiles(
-	files map[string][]byte,
-	srcModule, targetModule string,
-	srcAPIPkg, targetAPIPkg string,
-	srcScopePrefix, targetScopePrefix string,
-) {
-	for rel, raw := range files {
-		if !isTextFile(rel) {
-			continue
-		}
-		content := string(raw)
-		if srcModule != "" && srcModule != targetModule {
-			content = strings.ReplaceAll(content, srcModule, targetModule)
-		}
-		if srcAPIPkg != "" && srcAPIPkg != targetAPIPkg {
-			content = strings.ReplaceAll(content, srcAPIPkg, targetAPIPkg)
-		}
-		if srcScopePrefix != "" && srcScopePrefix != targetScopePrefix {
-			content = strings.ReplaceAll(content, srcScopePrefix, targetScopePrefix)
-		}
-		files[rel] = []byte(content)
-	}
-}
-
 func stripTodoExample(
 	files map[string][]byte,
 	modes map[string]fs.FileMode,
@@ -511,17 +489,4 @@ func sanitizeSlug(name string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
-}
-
-func isTextFile(rel string) bool {
-	base := filepath.Base(rel)
-	if base == "justfile" || base == ".gitignore" || base == "README.md" {
-		return true
-	}
-	switch strings.ToLower(filepath.Ext(rel)) {
-	case ".go", ".mod", ".sum", ".proto", ".yaml", ".yml", ".json", ".toml", ".ts", ".tsx", ".js", ".mjs", ".css", ".html", ".md", ".txt", ".lock":
-		return true
-	default:
-		return false
-	}
 }

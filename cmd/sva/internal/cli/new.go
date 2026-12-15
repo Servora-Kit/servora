@@ -197,7 +197,7 @@ func newNewCommand(rt *Runtime) *cobra.Command {
 					{Key: "Files", Value: fmt.Sprintf("%d planned", len(res.Operations))},
 				},
 				Notes: []string{
-					fmt.Sprintf("Next steps: cd %s && sva gen && sva build && sva run --watch", name),
+					nextStepsHint(name, res.Layout, res.Clean),
 				},
 			})
 		},
@@ -218,4 +218,14 @@ func cleanLabel(clean bool) string {
 		return "clean skeleton (--clean)"
 	}
 	return "full-stack starter (TodoList)"
+}
+
+func nextStepsHint(name string, layout project.LayoutKind, clean bool) string {
+	if !clean {
+		return fmt.Sprintf("Next steps: cd %s && sva run --watch", name)
+	}
+	if layout == project.LayoutMicro {
+		return fmt.Sprintf("Next steps: cd %s && sva add service <service> && sva gen && sva run --watch", name)
+	}
+	return fmt.Sprintf("Next steps: cd %s && sva gen && sva run --watch", name)
 }
