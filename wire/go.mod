@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Servora-Kit/servora v0.18.0
+	github.com/Servora-Kit/servora v0.18.1
 	github.com/google/wire v0.7.0
 )
 
