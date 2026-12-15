@@ -2,7 +2,7 @@ module github.com/Servora-Kit/servora/security/jwt
 
 go 1.27.3
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.2

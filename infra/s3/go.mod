@@ -2,7 +2,7 @@ module github.com/Servora-Kit/servora/infra/s3
 
 go 1.27.3
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/Servora-Kit/servora v0.18.0
