@@ -67,8 +67,9 @@ func NewServer(opts ...ServerOption) (*khttp.Server, error) {
 		filters = append(filters, corsMW)
 	}
 	filters = append(filters, o.filters...)
-	// TODO: (https://github.com/go-kratos/kratos/pull/3912): 待上游合入发版并升级 Kratos 后移除 requestDisconnectFilter，详见仓库根目录 TODO.md。
-	filters = append(filters, requestDisconnectFilter)
+	// TODO: (https://github.com/go-kratos/kratos/pull/3912): 待上游合入断连与 Shutdown 长流取消修复并升级 Kratos 后移除，详见仓库根目录 TODO.md。
+	streamFilter, cancelStreams := newServerStreamFilter()
+	filters = append(filters, streamFilter)
 	serverOpts = append(serverOpts, khttp.Filter(filters...))
 
 	docs, err := apidocs.NewHandler(resolveAPIDocsConfig(o.conf.GetApiDocs(), o.apiDocsData))
@@ -77,6 +78,7 @@ func NewServer(opts ...ServerOption) (*khttp.Server, error) {
 	}
 
 	srv := khttp.NewServer(serverOpts...)
+	srv.RegisterOnShutdown(cancelStreams)
 
 	if o.metrics != nil && o.metrics.Handler != nil {
 		srv.Handle("/metrics", o.metrics.Handler)

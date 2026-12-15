@@ -188,3 +188,135 @@ func TestStreamContext_PreservesExistingCancellableContext(t *testing.T) {
 		t.Fatal("expected sctx to cancel when parent cancels")
 	}
 }
+
+func TestStreamContext_ServerShutdownAndSSEKeepAlive(t *testing.T) {
+	if err := NewSSEKeepAlive(context.Background(), nil, 0).Ping(); err != nil {
+		t.Fatalf("non-HTTP SSEKeepAlive.Ping() error = %v, want nil", err)
+	}
+
+	// HTTP server with a silent SSE stream (using NewSSEKeepAlive) and an in-flight unary request.
+	// Calling srv.Stop(context.Background()) with NO deadline (matching Kratos default stopTimeout == 0)
+	// must cancel the SSE stream immediately via RegisterOnShutdown without aborting the unary request.
+	streamCanceled := make(chan error, 1)
+	unaryEntered := make(chan struct{})
+	releaseUnary := make(chan struct{})
+	unaryCtxErr := make(chan error, 1)
+
+	srv := mustServer(t,
+		WithConfig(&serverv1.Server_HTTP{
+			Listen: &serverv1.Server_Listen{
+				Addr:    proto.String("127.0.0.1:0"),
+				Timeout: durationpb.New(2 * time.Second),
+			},
+		}),
+		WithServices(func(s *khttp.Server) {
+			s.Route("/").GET("/sse/keepalive", func(kctx khttp.Context) error {
+				stream := khttp.NewServerSentEventServerStream(kctx)
+				khttp.SetOperation(kctx, "/test.v1.StreamService/KeepAlive")
+				h := kctx.Middleware(func(ctx context.Context, _ any) (any, error) {
+					stream.SetContext(ctx)
+					sctx, cancel := StreamContext(stream.Context())
+					defer cancel()
+					keepAlive := NewSSEKeepAlive(sctx, stream, 20*time.Millisecond)
+					if err := keepAlive.Ping(); err != nil {
+						return nil, err
+					}
+					if err := keepAlive.Ping(); err != nil {
+						return nil, err
+					}
+					<-sctx.Done()
+					streamCanceled <- sctx.Err()
+					return nil, nil
+				})
+				_, err := h(kctx, nil)
+				return stream.Close(err)
+			})
+			s.Route("/").GET("/unary/inflight", func(kctx khttp.Context) error {
+				khttp.SetOperation(kctx, "/test.v1.StreamService/Inflight")
+				h := kctx.Middleware(func(ctx context.Context, _ any) (any, error) {
+					close(unaryEntered)
+					<-releaseUnary
+					unaryCtxErr <- ctx.Err()
+					return wrapperspb.String("drained"), nil
+				})
+				out, err := h(kctx, nil)
+				if err != nil {
+					return err
+				}
+				return kctx.Result(http.StatusOK, out)
+			})
+		}),
+	)
+
+	ep, err := srv.Endpoint()
+	if err != nil {
+		t.Fatalf("Endpoint() error = %v", err)
+	}
+	go func() { _ = srv.Start(context.Background()) }()
+	t.Cleanup(func() { _ = srv.Stop(context.Background()) })
+
+	// Connect SSE client: even with zero stream.Send messages, Ping() flushes 200 headers + ": keep-alive".
+	sseResp, err := http.Get(ep.String() + "/sse/keepalive")
+	if err != nil {
+		t.Fatalf("GET /sse/keepalive error = %v", err)
+	}
+	defer func() { _ = sseResp.Body.Close() }()
+	if sseResp.StatusCode != http.StatusOK {
+		t.Fatalf("SSE status = %d, want 200", sseResp.StatusCode)
+	}
+	scanner := bufio.NewScanner(sseResp.Body)
+	if !scanner.Scan() || scanner.Text() != ": keep-alive" {
+		t.Fatalf("first SSE line = %q, want %q", scanner.Text(), ": keep-alive")
+	}
+
+	// Start an in-flight unary HTTP request before triggering server shutdown.
+	unaryDone := make(chan error, 1)
+	go func() {
+		resp, getErr := http.Get(ep.String() + "/unary/inflight")
+		if getErr != nil {
+			unaryDone <- getErr
+			return
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			unaryDone <- errors.New("unexpected unary status")
+			return
+		}
+		unaryDone <- nil
+	}()
+	<-unaryEntered
+
+	// Trigger srv.Stop with uncanceled context.Background() (zero stopTimeout):
+	// RegisterOnShutdown immediately cancels the SSE stream while waiting for the unary request to drain.
+	stopDone := make(chan error, 1)
+	go func() {
+		stopDone <- srv.Stop(context.Background())
+	}()
+
+	select {
+	case gotErr := <-streamCanceled:
+		if !errors.Is(gotErr, context.Canceled) {
+			t.Fatalf("HTTP SSE stream err = %v, want context.Canceled", gotErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("HTTP SSE stream did not cancel on srv.Stop")
+	}
+
+	time.Sleep(30 * time.Millisecond)
+	close(releaseUnary)
+
+	if gotCtxErr := <-unaryCtxErr; gotCtxErr != nil {
+		t.Fatalf("in-flight unary request ctx.Err() = %v, want nil during drain", gotCtxErr)
+	}
+	if getErr := <-unaryDone; getErr != nil {
+		t.Fatalf("in-flight unary response error = %v, want nil", getErr)
+	}
+	select {
+	case stopErr := <-stopDone:
+		if stopErr != nil {
+			t.Fatalf("srv.Stop error = %v, want nil", stopErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("srv.Stop hung even after stream exit and unary drain")
+	}
+}

@@ -16,8 +16,10 @@ func NewServer(opts ...ServerOption) (*kgrpc.Server, error) {
 		opt(&o)
 	}
 
+	mws := transport.ServerMiddleware(o.obs, o.metrics, o.logger, !o.disableRateLimit, o.middleware...)
 	serverOpts := []kgrpc.ServerOption{
-		kgrpc.Middleware(transport.ServerMiddleware(o.obs, o.metrics, o.logger, !o.disableRateLimit, o.middleware...)...),
+		kgrpc.Middleware(mws...),
+		kgrpc.StreamInterceptor(newServerStreamInterceptor(mws)),
 	}
 
 	if o.conf != nil {

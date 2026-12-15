@@ -25,7 +25,7 @@ export type {
   HttpRequestOptions,
 } from "./http.js";
 export { createHttpClient } from "./http.js";
-export type { SSEOptions } from "./sse.js";
+export type { SSEConnectionState, SSEOptions } from "./sse.js";
 export { createServerStream } from "./sse.js";
 export type { StreamClient } from "./stream.js";
 export type { WebSocketOptions } from "./websocket.js";

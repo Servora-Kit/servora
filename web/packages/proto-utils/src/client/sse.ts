@@ -2,6 +2,7 @@ import {
   EventStreamContentType,
   fetchEventSource,
 } from "@microsoft/fetch-event-source";
+import { parseKratosErrorBody } from "../errors/kratos.js";
 import type { ServerStream, TransportMeta } from "../transport.js";
 import {
   asError,
@@ -15,9 +16,13 @@ const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const DEFAULT_RETRY_DELAY = 1_000;
 const MAX_RETRY_DELAY = 30_000;
 
+export type SSEConnectionState = "connected" | "disconnected" | "complete";
+
 export interface SSEOptions {
   signal?: AbortSignal;
   timeout?: number;
+  reconnectOnClose?: boolean;
+  onStateChange?: (state: SSEConnectionState) => void;
 }
 
 class FatalSSEError extends Error {
@@ -72,7 +77,20 @@ export function createServerStream<T>(
   let activeRequestCleanup: (() => void) | undefined;
   let retryAttempt = 0;
   let serverRetryDelay: number | undefined;
+  let lastState: SSEConnectionState | undefined;
   let finished = false;
+
+  const notifyState = (state: SSEConnectionState): void => {
+    if (finished || lastState === state) return;
+    lastState = state;
+    try {
+      options.onStateChange?.(state);
+    } catch (error) {
+      queueMicrotask(() => {
+        throw error;
+      });
+    }
+  };
 
   const releaseActiveRequest = (): void => {
     activeRequestCleanup?.();
@@ -243,6 +261,7 @@ export function createServerStream<T>(
           );
         }
         retryAttempt = 0;
+        notifyState("connected");
       },
       onmessage(event) {
         if (
@@ -254,11 +273,30 @@ export function createServerStream<T>(
         }
 
         if (event.event === "error") {
-          let cause: unknown = event.data;
+          let parsed: unknown = event.data;
           try {
-            cause = JSON.parse(event.data) as unknown;
+            parsed = JSON.parse(event.data) as unknown;
           } catch {}
-          throw new FatalSSEError(new Error("SSE 远端流返回错误", { cause }));
+          const kratos = parseKratosErrorBody(parsed);
+          if (kratos) {
+            const apiError = streamApiError(
+              "http",
+              kratos.message || `SSE 远端流错误：HTTP ${kratos.code}`,
+              meta,
+              {
+                httpStatus: kratos.code,
+                responseBody: kratos,
+                cause: kratos,
+              },
+            );
+            if (TRANSIENT_STATUSES.has(kratos.code)) {
+              throw new RetryableSSEError(apiError);
+            }
+            throw new FatalSSEError(apiError);
+          }
+          throw new FatalSSEError(
+            new Error("SSE 远端流返回错误", { cause: parsed }),
+          );
         }
         if (event.event !== "" && event.event !== "message") return;
         if (event.data === "") return;
@@ -272,6 +310,12 @@ export function createServerStream<T>(
         }
       },
       onclose() {
+        if (options.reconnectOnClose && !finished && !options.signal?.aborted) {
+          throw new RetryableSSEError(
+            streamApiError("network", "SSE 连接意外关闭", meta),
+          );
+        }
+        notifyState("complete");
         finish();
       },
       onerror(error) {
@@ -280,7 +324,10 @@ export function createServerStream<T>(
           finish(error.streamError);
           throw error;
         }
-        if (finished) throw asError(error, "SSE 流已结束");
+        if (finished || options.signal?.aborted) {
+          throw asError(error, "SSE 流已结束");
+        }
+        notifyState("disconnected");
         return retryDelay();
       },
     }).catch((error: unknown) => {
