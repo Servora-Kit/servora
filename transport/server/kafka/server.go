@@ -126,7 +126,7 @@ func NewServer(cfg *kafkapb.Kafka, opts ...ServerOption) (*Server, error) {
 		kgo.DisableAutoCommit(),
 	)
 
-	kgoOpts, err := infrakafka.BuildOpts(cfg, extra...)
+	kgoOpts, err := infrakafka.BuildOptions(cfg, extra...)
 	if err != nil {
 		return nil, err
 	}

@@ -10,14 +10,16 @@ import (
 
 func TestNewOptional(t *testing.T) {
 	client, cleanup, err := NewOptional(nil)
-	if err != nil || client != nil || cleanup != nil {
-		t.Fatalf("nil config got (client=%v, hasCleanup=%v, err=%v), want all nil", client, cleanup != nil, err)
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("nil config got (client=%v, hasCleanup=%v, err=%v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
+	cleanup()
 
 	client, cleanup, err = NewOptional(&meilisearchpb.Meilisearch{})
-	if err != nil || client != nil || cleanup != nil {
-		t.Fatalf("empty host got (client=%v, hasCleanup=%v, err=%v), want all nil", client, cleanup != nil, err)
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("empty host got (client=%v, hasCleanup=%v, err=%v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
+	cleanup()
 
 	if _, _, err := New(&meilisearchpb.Meilisearch{}); err == nil {
 		t.Fatal("New with empty host succeeded, want error")

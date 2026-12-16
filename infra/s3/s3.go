@@ -34,12 +34,12 @@ type Client struct {
 // NewOptional constructs an optional S3 Client from generated Servora config.
 //
 // Return semantics:
-//   - (nil, nil, nil) — S3 is not configured (config nil or empty endpoint).
+//   - (nil, noop, nil) — S3 is not configured (config nil or empty endpoint).
 //   - (nil, nil, err) — invalid configuration.
 //   - (client, cleanup, nil) — constructed successfully; caller invokes cleanup on shutdown.
 func NewOptional(cfg *s3pb.S3) (*Client, func(), error) {
 	if cfg == nil || strings.TrimSpace(cfg.GetEndpoint()) == "" {
-		return nil, nil, nil
+		return nil, func() {}, nil
 	}
 
 	config := proto.Clone(cfg).(*s3pb.S3)

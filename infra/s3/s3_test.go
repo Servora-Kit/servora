@@ -16,14 +16,16 @@ import (
 
 func TestNewOptionalValidation(t *testing.T) {
 	client, cleanup, err := NewOptional(nil)
-	if err != nil || client != nil || cleanup != nil {
-		t.Fatalf("nil config got (client=%v, hasCleanup=%v, err=%v), want all nil", client, cleanup != nil, err)
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("nil config got (client=%v, hasCleanup=%v, err=%v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
+	cleanup()
 
 	client, cleanup, err = NewOptional(&s3pb.S3{})
-	if err != nil || client != nil || cleanup != nil {
-		t.Fatalf("empty endpoint got (client=%v, hasCleanup=%v, err=%v), want all nil", client, cleanup != nil, err)
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("empty endpoint got (client=%v, hasCleanup=%v, err=%v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
+	cleanup()
 
 	if _, _, err := New(&s3pb.S3{}); err == nil {
 		t.Fatal("New with empty endpoint succeeded, want error")

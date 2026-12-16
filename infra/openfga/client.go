@@ -18,6 +18,15 @@ import (
 
 const discoveryTimeout = 10 * time.Second
 
+// NewOptional constructs an optional OpenFGA SDK client.
+// When cfg is nil or api_url is blank, it returns (nil, nil).
+func NewOptional(cfg *openfgaconfpb.OpenFGA) (*fgaclient.OpenFgaClient, error) {
+	if cfg == nil || strings.TrimSpace(cfg.GetApiUrl()) == "" {
+		return nil, nil
+	}
+	return New(cfg)
+}
+
 // New constructs and returns the official OpenFGA SDK client.
 //
 // When store_id is set, construction performs no network requests and leaves

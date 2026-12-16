@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	kafkapb "github.com/Servora-Kit/servora/api/go/servora/infra/kafka/v1"
@@ -26,15 +28,20 @@ const (
 	DefaultCloseFlushTimeout = 5 * time.Second
 )
 
-// BuildOpts clones cfg, applies proto defaults/validation, maps Kafka config
+// BuildOptions clones cfg, applies proto defaults/validation, maps Kafka config
 // into franz-go options, and appends caller-supplied options.
-func BuildOpts(cfg *kafkapb.Kafka, extra ...kgo.Opt) ([]kgo.Opt, error) {
+func BuildOptions(cfg *kafkapb.Kafka, extra ...kgo.Opt) ([]kgo.Opt, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("kafka: config must not be nil")
 	}
 	config := proto.Clone(cfg).(*kafkapb.Kafka)
 	if err := config.Apply(); err != nil {
 		return nil, err
+	}
+	for i, broker := range config.GetBrokers() {
+		if strings.TrimSpace(broker) == "" {
+			return nil, fmt.Errorf("kafka: brokers[%d] must not be empty", i)
+		}
 	}
 
 	deliveryTimeout := DefaultRecordDeliveryTimeout
@@ -126,65 +133,52 @@ func BuildOpts(cfg *kafkapb.Kafka, extra ...kgo.Opt) ([]kgo.Opt, error) {
 	return opts, nil
 }
 
-// NewClient constructs a franz-go client from Kafka config and validates
-// connectivity via Ping. The caller owns the returned client's Close lifecycle.
-func NewClient(ctx context.Context, cfg *kafkapb.Kafka, extra ...kgo.Opt) (*kgo.Client, error) {
-	opts, err := BuildOpts(cfg, extra...)
+// New constructs a required franz-go client from Kafka config, validates
+// connectivity via Ping, and returns a cleanup function that flushes buffered
+// records with a bounded timeout before closing.
+func New(cfg *kafkapb.Kafka, l *slog.Logger) (*kgo.Client, func(), error) {
+	opts, err := BuildOptions(cfg, WithSlogLogger(l))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	client, err := kgo.NewClient(opts...)
 	if err != nil {
-		return nil, fmt.Errorf("kafka: create client: %w", err)
+		return nil, nil, fmt.Errorf("kafka: create client: %w", err)
 	}
 
-	pingCtx := ctx
+	pingCtx := context.Background()
 	var cancel context.CancelFunc
 	if d := cfg.GetDialTimeout(); d != nil && d.AsDuration() > 0 {
-		pingCtx, cancel = context.WithTimeout(ctx, d.AsDuration())
+		pingCtx, cancel = context.WithTimeout(pingCtx, d.AsDuration())
 		defer cancel()
 	}
 	if err := client.Ping(pingCtx); err != nil {
 		client.Close()
-		return nil, fmt.Errorf("kafka: ping: %w", err)
+		return nil, nil, fmt.Errorf("kafka: ping: %w", err)
 	}
-	return client, nil
-}
 
-// NewOptional opens a franz-go client when Kafka is configured.
-//
-// Return semantics:
-//   - (nil, nil)    — Kafka is not configured (cfg nil or no brokers).
-//   - (nil, err)    — configured but validation, client construction, or Ping failed.
-//   - (client, nil) — connected successfully; caller owns client.Close().
-func NewOptional(ctx context.Context, cfg *kafkapb.Kafka, extra ...kgo.Opt) (*kgo.Client, error) {
-	if cfg == nil || len(cfg.GetBrokers()) == 0 {
-		return nil, nil
-	}
-	return NewClient(ctx, cfg, extra...)
-}
-
-// New opens an optional franz-go client for Wire dependency injection,
-// validating connectivity via Ping whenever Kafka brokers are configured.
-// When Kafka is unconfigured (cfg nil or empty brokers), it returns (nil, noop, nil).
-// The returned cleanup flushes buffered produce records with a bounded timeout before closing.
-func New(cfg *kafkapb.Kafka, l *slog.Logger) (*kgo.Client, func(), error) {
-	client, err := NewOptional(context.Background(), cfg, WithSlogLogger(l))
-	if err != nil {
-		return nil, nil, err
-	}
-	if client == nil {
-		return nil, func() {}, nil
-	}
 	cleanup := func() {
-		flushCtx, cancel := context.WithTimeout(context.Background(), DefaultCloseFlushTimeout)
-		defer cancel()
+		flushCtx, flushCancel := context.WithTimeout(context.Background(), DefaultCloseFlushTimeout)
+		defer flushCancel()
 		if flushErr := client.Flush(flushCtx); flushErr != nil && l != nil {
 			l.Warn("kafka: flush buffered records before close failed", "err", flushErr)
 		}
 		client.Close()
 	}
 	return client, cleanup, nil
+}
+
+// NewOptional opens an optional franz-go client for DI injection.
+//
+// Return semantics:
+//   - (nil, noop, nil) — Kafka is not configured (cfg nil or brokers all blank).
+//   - (nil, nil, err)  — configured but validation, client construction, or Ping failed.
+//   - (client, cleanup, nil) — connected successfully; caller invokes cleanup on shutdown.
+func NewOptional(cfg *kafkapb.Kafka, l *slog.Logger) (*kgo.Client, func(), error) {
+	if cfg == nil || !slices.ContainsFunc(cfg.GetBrokers(), func(s string) bool { return strings.TrimSpace(s) != "" }) {
+		return nil, func() {}, nil
+	}
+	return New(cfg, l)
 }
 
 // WithSlogLogger adapts a slog logger to franz-go's native logger option.

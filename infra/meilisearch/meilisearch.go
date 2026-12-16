@@ -16,12 +16,12 @@ import (
 // NewOptional constructs an optional Meilisearch ServiceManager from generated Servora config.
 //
 // Return semantics:
-//   - (nil, nil, nil) — Meilisearch is not configured (config nil or empty host).
+//   - (nil, noop, nil) — Meilisearch is not configured (config nil or empty host).
 //   - (nil, nil, err) — invalid configuration.
 //   - (client, cleanup, nil) — constructed successfully; caller invokes cleanup on shutdown.
 func NewOptional(cfg *meilisearchpb.Meilisearch) (meilisdk.ServiceManager, func(), error) {
 	if cfg == nil || strings.TrimSpace(cfg.GetHost()) == "" {
-		return nil, nil, nil
+		return nil, func() {}, nil
 	}
 
 	config := proto.Clone(cfg).(*meilisearchpb.Meilisearch)

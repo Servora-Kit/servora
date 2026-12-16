@@ -27,14 +27,16 @@ func TestNewOptionalNilOrBlankAddr(t *testing.T) {
 	t.Parallel()
 
 	client, cleanup, err := NewOptional(nil)
-	if err != nil || client != nil || cleanup != nil {
-		t.Fatalf("NewOptional(nil) = (%v, %t, %v), want (nil, false, nil)", client, cleanup != nil, err)
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("NewOptional(nil) = (%v, %t, %v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
+	cleanup()
 
 	client, cleanup, err = NewOptional(&redispb.Redis{Addr: "   "})
-	if err != nil || client != nil || cleanup != nil {
-		t.Fatalf("NewOptional(blank) = (%v, %t, %v), want (nil, false, nil)", client, cleanup != nil, err)
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("NewOptional(blank) = (%v, %t, %v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
+	cleanup()
 
 	mr := miniredis.RunT(t)
 	cfg := &redispb.Redis{Network: "tcp4", Addr: mr.Addr(), Password: "secret-redis-password"}

@@ -1,7 +1,6 @@
 package clickhouse
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -11,21 +10,33 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-func TestNewConnOptionalAbsent(t *testing.T) {
-	conn, err := NewConnOptional(context.Background(), nil)
-	if err != nil {
-		t.Fatalf("NewConnOptional(nil) error = %v", err)
+func TestNewAndNewOptionalAbsent(t *testing.T) {
+	conn, cleanup, err := NewOptional(nil)
+	if err != nil || conn != nil || cleanup == nil {
+		t.Fatalf("NewOptional(nil) = (%v, %t, %v), want (nil, true, nil)", conn, cleanup != nil, err)
 	}
-	if conn != nil {
-		t.Fatal("NewConnOptional(nil) returned non-nil conn")
-	}
+	cleanup()
 
-	conn, err = NewConnOptional(context.Background(), &clickhousepb.ClickHouse{})
-	if err != nil {
-		t.Fatalf("NewConnOptional(empty) error = %v", err)
+	conn, cleanup, err = NewOptional(&clickhousepb.ClickHouse{})
+	if err != nil || conn != nil || cleanup == nil {
+		t.Fatalf("NewOptional(empty) = (%v, %t, %v), want (nil, true, nil)", conn, cleanup != nil, err)
 	}
-	if conn != nil {
-		t.Fatal("NewConnOptional(empty) returned non-nil conn")
+	cleanup()
+
+	conn, cleanup, err = NewOptional(&clickhousepb.ClickHouse{Addrs: []string{""}})
+	if err != nil || conn != nil || cleanup == nil {
+		t.Fatalf("NewOptional(blank placeholder) = (%v, %t, %v), want (nil, true, nil)", conn, cleanup != nil, err)
+	}
+	cleanup()
+
+	if _, _, err := New(nil); err == nil {
+		t.Fatal("New(nil) succeeded, want error")
+	}
+	if _, _, err := New(&clickhousepb.ClickHouse{}); err == nil {
+		t.Fatal("New(empty) succeeded, want error")
+	}
+	if _, _, err := New(&clickhousepb.ClickHouse{Addrs: []string{""}}); err == nil {
+		t.Fatal("New(blank placeholder) succeeded, want error")
 	}
 }
 
@@ -60,7 +71,7 @@ func TestClickHouseProtoDefaultsValidationAndRedaction(t *testing.T) {
 	}
 }
 
-func TestNewConnOptionalCompressionVariantsAndPingError(t *testing.T) {
+func TestNewCompressionVariantsAndPingError(t *testing.T) {
 	modes := []clickhousepb.Compression{
 		clickhousepb.Compression_COMPRESSION_UNSPECIFIED,
 		clickhousepb.Compression_COMPRESSION_NONE,
@@ -72,27 +83,25 @@ func TestNewConnOptionalCompressionVariantsAndPingError(t *testing.T) {
 		t.Run(mode.String(), func(t *testing.T) {
 			cfg := &clickhousepb.ClickHouse{
 				Addrs:       []string{"127.0.0.1:1"},
-				DialTimeout: durationpb.New(time.Millisecond),
+				DialTimeout: durationpb.New(50 * time.Millisecond),
 				Compression: mode,
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-			defer cancel()
 
-			conn, err := NewConnOptional(ctx, cfg)
+			conn, cleanup, err := New(cfg)
 			if err == nil || !strings.Contains(err.Error(), "ping ClickHouse") {
-				if conn != nil {
-					_ = conn.Close()
+				if cleanup != nil {
+					cleanup()
 				}
-				t.Fatalf("NewConnOptional(%v) error = %v, want ping error (not compression error)", mode, err)
+				t.Fatalf("New(%v) error = %v, want ping error (not compression error)", mode, err)
 			}
-			if conn != nil {
-				t.Fatal("NewConnOptional() returned conn with ping error")
+			if conn != nil || cleanup != nil {
+				t.Fatalf("New() returned conn=%t cleanup=%t on error", conn != nil, cleanup != nil)
 			}
 		})
 	}
 }
 
-func TestNewConnOptionalRejectsInvalidTLS(t *testing.T) {
+func TestNewRejectsInvalidTLS(t *testing.T) {
 	cfg := &clickhousepb.ClickHouse{
 		Addrs: []string{"127.0.0.1:9000"},
 		Tls: &tlspb.TLS{
@@ -101,27 +110,27 @@ func TestNewConnOptionalRejectsInvalidTLS(t *testing.T) {
 		},
 	}
 
-	conn, err := NewConnOptional(context.Background(), cfg)
+	conn, cleanup, err := New(cfg)
 	if err == nil {
-		if conn != nil {
-			_ = conn.Close()
+		if cleanup != nil {
+			cleanup()
 		}
-		t.Fatal("NewConnOptional() error = nil, want TLS validation error")
+		t.Fatal("New() error = nil, want TLS validation error")
 	}
-	if conn != nil {
-		t.Fatal("NewConnOptional() returned conn with TLS validation error")
+	if conn != nil || cleanup != nil {
+		t.Fatalf("New() returned conn=%t cleanup=%t on TLS error", conn != nil, cleanup != nil)
 	}
 }
 
-func TestNewConnOptionalRejectsUnknownCompressionWithoutMutatingInput(t *testing.T) {
+func TestNewRejectsUnknownCompressionWithoutMutatingInput(t *testing.T) {
 	cfg := &clickhousepb.ClickHouse{
 		Addrs:       []string{"127.0.0.1:9000"},
 		Compression: clickhousepb.Compression(99),
 	}
 
-	_, err := NewConnOptional(context.Background(), cfg)
+	_, _, err := New(cfg)
 	if err == nil || !strings.Contains(err.Error(), "compression") {
-		t.Fatalf("NewConnOptional() error = %v, want compression validation error", err)
+		t.Fatalf("New() error = %v, want compression validation error", err)
 	}
 	if cfg.GetDialTimeout() != nil || cfg.GetReadTimeout() != nil || cfg.GetCompression() != clickhousepb.Compression(99) {
 		t.Fatalf("config mutated after failed construction: %#v", cfg)

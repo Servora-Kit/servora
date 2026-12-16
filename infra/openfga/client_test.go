@@ -19,6 +19,21 @@ const (
 	testModelID = "01ARZ3NDEKTSV4RRFFQ69G5FAW"
 )
 
+func TestNewOptional(t *testing.T) {
+	if client, err := NewOptional(nil); err != nil || client != nil {
+		t.Fatalf("NewOptional(nil) = (%v, %v), want (nil, nil)", client, err)
+	}
+	if client, err := NewOptional(&openfgaconfpb.OpenFGA{}); err != nil || client != nil {
+		t.Fatalf("NewOptional(empty) = (%v, %v), want (nil, nil)", client, err)
+	}
+	if client, err := NewOptional(&openfgaconfpb.OpenFGA{ApiUrl: proto.String("   ")}); err != nil || client != nil {
+		t.Fatalf("NewOptional(blank) = (%v, %v), want (nil, nil)", client, err)
+	}
+	if _, err := NewOptional(&openfgaconfpb.OpenFGA{ApiUrl: proto.String("http://127.0.0.1")}); err == nil {
+		t.Fatal("NewOptional(configured without store) succeeded, want error")
+	}
+}
+
 func TestNewValidation(t *testing.T) {
 	tests := []struct {
 		name string

@@ -1,20 +1,13 @@
-// Package clickhouse provides a platform-level ClickHouse connection helper.
-//
-// Usage:
-//
-//	conn, err := clickhouse.NewConnOptional(ctx, cfg)
-//	if err != nil {
-//	    // configured but failed to connect — fail-fast or degrade
-//	}
-//	if conn == nil {
-//	    // not configured — handle gracefully
-//	}
-//	defer conn.Close()
+// Package clickhouse maps Servora ClickHouse configuration to the official
+// clickhouse-go/v2 native driver connection.
 package clickhouse
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -23,22 +16,21 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// NewConnOptional opens a ClickHouse connection from generated Servora config.
-//
-// Return semantics:
-//   - (nil, nil)  — ClickHouse is not configured (cfg nil or no addrs).
-//   - (nil, err)  — configured but connection/ping failed; callers can fail-fast or degrade.
-//   - (conn, nil) — connected successfully.
-//
-// The caller is responsible for closing the connection via conn.Close().
-func NewConnOptional(ctx context.Context, cfg *clickhousepb.ClickHouse) (driver.Conn, error) {
-	if cfg == nil || len(cfg.GetAddrs()) == 0 {
-		return nil, nil
+// New opens and validates a required ClickHouse connection from generated
+// Servora config, returning the connection and a cleanup function.
+func New(cfg *clickhousepb.ClickHouse) (driver.Conn, func(), error) {
+	if cfg == nil {
+		return nil, nil, errors.New("clickhouse: config must not be nil")
 	}
 
 	config := proto.Clone(cfg).(*clickhousepb.ClickHouse)
 	if err := config.Apply(); err != nil {
-		return nil, err
+		return nil, nil, fmt.Errorf("clickhouse: config: %w", err)
+	}
+	for i, addr := range config.GetAddrs() {
+		if strings.TrimSpace(addr) == "" {
+			return nil, nil, fmt.Errorf("clickhouse: addrs[%d] must not be empty", i)
+		}
 	}
 
 	opts := &clickhouse.Options{
@@ -58,7 +50,7 @@ func NewConnOptional(ctx context.Context, cfg *clickhousepb.ClickHouse) (driver.
 
 	tlsCfg, err := svrtls.BuildClientTLS(config.GetTls())
 	if err != nil {
-		return nil, fmt.Errorf("build ClickHouse TLS config: %w", err)
+		return nil, nil, fmt.Errorf("build ClickHouse TLS config: %w", err)
 	}
 	opts.TLS = tlsCfg
 
@@ -73,15 +65,28 @@ func NewConnOptional(ctx context.Context, cfg *clickhousepb.ClickHouse) (driver.
 
 	conn, err := clickhouse.Open(opts)
 	if err != nil {
-		return nil, fmt.Errorf("open ClickHouse: %w", err)
+		return nil, nil, fmt.Errorf("open ClickHouse: %w", err)
 	}
 
-	pingCtx, cancel := context.WithTimeout(ctx, config.GetDialTimeout().AsDuration())
+	pingCtx, cancel := context.WithTimeout(context.Background(), config.GetDialTimeout().AsDuration())
 	defer cancel()
 	if err := conn.Ping(pingCtx); err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("ping ClickHouse: %w", err)
+		return nil, nil, fmt.Errorf("ping ClickHouse: %w", err)
 	}
 
-	return conn, nil
+	return conn, func() { _ = conn.Close() }, nil
+}
+
+// NewOptional opens an optional ClickHouse connection from generated Servora config.
+//
+// Return semantics:
+//   - (nil, noop, nil) — ClickHouse is not configured (cfg nil or addrs all blank).
+//   - (nil, nil, err)  — configured but validation or connection/ping failed.
+//   - (conn, cleanup, nil) — connected successfully; caller invokes cleanup on shutdown.
+func NewOptional(cfg *clickhousepb.ClickHouse) (driver.Conn, func(), error) {
+	if cfg == nil || !slices.ContainsFunc(cfg.GetAddrs(), func(s string) bool { return strings.TrimSpace(s) != "" }) {
+		return nil, func() {}, nil
+	}
+	return New(cfg)
 }

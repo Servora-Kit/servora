@@ -17,12 +17,12 @@ import (
 // NewOptional constructs an optional Redis client from the shared Redis configuration.
 //
 // Return semantics:
-//   - (nil, nil, nil) — Redis is not configured (cfg nil or blank addr).
+//   - (nil, noop, nil) — Redis is not configured (cfg nil or blank addr).
 //   - (nil, nil, err) — invalid configuration or connection failure.
 //   - (client, cleanup, nil) — connected successfully; caller invokes cleanup on shutdown.
 func NewOptional(cfg *redispb.Redis) (*goredis.Client, func(), error) {
 	if cfg == nil || strings.TrimSpace(cfg.GetAddr()) == "" {
-		return nil, nil, nil
+		return nil, func() {}, nil
 	}
 	return New(cfg)
 }

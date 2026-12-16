@@ -18,21 +18,21 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
-func TestBuildOptsClonesInputAndAppliesDefaults(t *testing.T) {
+func TestBuildOptionsClonesInputAndAppliesDefaults(t *testing.T) {
 	cfg := &kafkapb.Kafka{
 		Brokers:  []string{"127.0.0.1:9092"},
 		ClientId: "servora-test",
 	}
 
-	opts, err := BuildOpts(cfg, WithSlogLogger(testLogger()), kgo.ClientID("override"))
+	opts, err := BuildOptions(cfg, WithSlogLogger(testLogger()), kgo.ClientID("override"))
 	if err != nil {
-		t.Fatalf("BuildOpts() error = %v", err)
+		t.Fatalf("BuildOptions() error = %v", err)
 	}
 	if len(opts) == 0 {
-		t.Fatal("BuildOpts() returned no options")
+		t.Fatal("BuildOptions() returned no options")
 	}
 	if cfg.RetryMax != nil {
-		t.Fatalf("BuildOpts mutated input RetryMax: %v", cfg.RetryMax)
+		t.Fatalf("BuildOptions mutated input RetryMax: %v", cfg.RetryMax)
 	}
 
 	cl, err := kgo.NewClient(opts...)
@@ -64,9 +64,9 @@ func TestBuildOptsClonesInputAndAppliesDefaults(t *testing.T) {
 		Brokers:      []string{"127.0.0.1:9092"},
 		WriteTimeout: durationpb.New(20 * time.Second),
 	}
-	longOpts, err := BuildOpts(longWriteCfg)
+	longOpts, err := BuildOptions(longWriteCfg)
 	if err != nil {
-		t.Fatalf("BuildOpts(long write_timeout) error = %v", err)
+		t.Fatalf("BuildOptions(long write_timeout) error = %v", err)
 	}
 	longCl, err := kgo.NewClient(longOpts...)
 	if err != nil {
@@ -78,7 +78,7 @@ func TestBuildOptsClonesInputAndAppliesDefaults(t *testing.T) {
 	}
 }
 
-func TestBuildOptsRequiredAcksModes(t *testing.T) {
+func TestBuildOptionsRequiredAcksModes(t *testing.T) {
 	tests := []struct {
 		name string
 		acks kafkapb.RequiredAcks
@@ -91,12 +91,12 @@ func TestBuildOptsRequiredAcksModes(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			opts, err := BuildOpts(&kafkapb.Kafka{
+			opts, err := BuildOptions(&kafkapb.Kafka{
 				Brokers:      []string{"127.0.0.1:9092"},
 				RequiredAcks: tc.acks,
 			})
 			if err != nil {
-				t.Fatalf("BuildOpts() error = %v", err)
+				t.Fatalf("BuildOptions() error = %v", err)
 			}
 			cl, err := kgo.NewClient(opts...)
 			if err != nil {
@@ -110,7 +110,7 @@ func TestBuildOptsRequiredAcksModes(t *testing.T) {
 	}
 }
 
-func TestBuildOptsValidationErrors(t *testing.T) {
+func TestBuildOptionsValidationErrors(t *testing.T) {
 	tests := []struct {
 		name string
 		cfg  *kafkapb.Kafka
@@ -173,15 +173,15 @@ func TestBuildOptsValidationErrors(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := BuildOpts(tc.cfg)
+			_, err := BuildOptions(tc.cfg)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("BuildOpts() error = %v, want containing %q", err, tc.want)
+				t.Fatalf("BuildOptions() error = %v, want containing %q", err, tc.want)
 			}
 		})
 	}
 }
 
-func TestBuildOptsSupportsSASLAndCompressionVariants(t *testing.T) {
+func TestBuildOptionsSupportsSASLAndCompressionVariants(t *testing.T) {
 	mechanisms := []kafkapb.Kafka_SASL_Mechanism{
 		kafkapb.Kafka_SASL_MECHANISM_PLAIN,
 		kafkapb.Kafka_SASL_MECHANISM_SCRAM_SHA_256,
@@ -207,22 +207,29 @@ func TestBuildOptsSupportsSASLAndCompressionVariants(t *testing.T) {
 					Password:  "secret",
 				},
 			}
-			if _, err := BuildOpts(cfg); err != nil {
-				t.Fatalf("BuildOpts(%v, %v) error = %v", mech, comp, err)
+			if _, err := BuildOptions(cfg); err != nil {
+				t.Fatalf("BuildOptions(%v, %v) error = %v", mech, comp, err)
 			}
 		}
 	}
 }
 
-func TestNewClientOptionalDistinguishesAbsentFailureAndConnected(t *testing.T) {
-	client, err := NewOptional(context.Background(), nil)
-	if err != nil || client != nil {
-		t.Fatalf("NewClientOptional(nil) = (%v, %v), want (nil, nil)", client, err)
+func TestNewOptionalDistinguishesAbsentFailureAndConnected(t *testing.T) {
+	client, cleanup, err := NewOptional(nil, testLogger())
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("NewOptional(nil) = (%v, %t, %v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
-	client, err = NewOptional(context.Background(), &kafkapb.Kafka{})
-	if err != nil || client != nil {
-		t.Fatalf("NewClientOptional(empty) = (%v, %v), want (nil, nil)", client, err)
+	cleanup()
+	client, cleanup, err = NewOptional(&kafkapb.Kafka{}, testLogger())
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("NewOptional(empty) = (%v, %t, %v), want (nil, true, nil)", client, cleanup != nil, err)
 	}
+	cleanup()
+	client, cleanup, err = NewOptional(&kafkapb.Kafka{Brokers: []string{""}}, testLogger())
+	if err != nil || client != nil || cleanup == nil {
+		t.Fatalf("NewOptional(blank placeholder) = (%v, %t, %v), want (nil, true, nil)", client, cleanup != nil, err)
+	}
+	cleanup()
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -235,14 +242,12 @@ func TestNewClientOptionalDistinguishesAbsentFailureAndConnected(t *testing.T) {
 		Brokers:     []string{closedAddr},
 		DialTimeout: durationpb.New(50 * time.Millisecond),
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
-	defer cancel()
-	client, err = NewOptional(ctx, failCfg)
-	if err == nil || client != nil {
-		if client != nil {
-			client.Close()
+	client, cleanup, err = NewOptional(failCfg, testLogger())
+	if err == nil || client != nil || cleanup != nil {
+		if cleanup != nil {
+			cleanup()
 		}
-		t.Fatalf("NewClientOptional(closed broker) = (%v, %v), want (nil, err)", client, err)
+		t.Fatalf("NewOptional(closed broker) = (%v, %t, %v), want (nil, false, err)", client, cleanup != nil, err)
 	}
 
 	brokerAddr := startStubKafkaPingServer(t)
@@ -251,28 +256,23 @@ func TestNewClientOptionalDistinguishesAbsentFailureAndConnected(t *testing.T) {
 		ClientId:    "servora-ping-ok",
 		DialTimeout: durationpb.New(2 * time.Second),
 	}
-	client, err = NewOptional(context.Background(), okCfg)
-	if err != nil {
-		t.Fatalf("NewClientOptional(stub broker) error = %v", err)
-	}
-	if client == nil {
-		t.Fatal("NewClientOptional(stub broker) returned nil client")
-	}
-	client.Close()
-}
-
-func TestNewWireProviderLifecycle(t *testing.T) {
-	client, cleanup, err := New(nil, testLogger())
-	if err != nil {
-		t.Fatalf("New(nil) error = %v", err)
-	}
-	if client != nil {
-		t.Fatalf("New(nil) client = %v, want nil", client)
-	}
-	if cleanup == nil {
-		t.Fatal("New(nil) returned nil cleanup")
+	client, cleanup, err = NewOptional(okCfg, testLogger())
+	if err != nil || client == nil || cleanup == nil {
+		t.Fatalf("NewOptional(stub broker) = (%v, %t, %v)", client, cleanup != nil, err)
 	}
 	cleanup()
+}
+
+func TestNewRequiredLifecycle(t *testing.T) {
+	if _, _, err := New(nil, testLogger()); err == nil {
+		t.Fatal("New(nil) succeeded, want error")
+	}
+	if _, _, err := New(&kafkapb.Kafka{}, testLogger()); err == nil {
+		t.Fatal("New(empty) succeeded, want error")
+	}
+	if _, _, err := New(&kafkapb.Kafka{Brokers: []string{""}}, testLogger()); err == nil {
+		t.Fatal("New(blank placeholder) succeeded, want error")
+	}
 
 	closedLn, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -290,7 +290,7 @@ func TestNewWireProviderLifecycle(t *testing.T) {
 	}
 
 	stubAddr := startStubKafkaPingServer(t)
-	client, cleanup, err = New(&kafkapb.Kafka{
+	client, cleanup, err := New(&kafkapb.Kafka{
 		Brokers:     []string{stubAddr},
 		DialTimeout: durationpb.New(2 * time.Second),
 	}, testLogger())
