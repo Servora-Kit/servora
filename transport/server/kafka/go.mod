@@ -5,8 +5,8 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Servora-Kit/servora v0.19.0
-	github.com/Servora-Kit/servora/infra/kafka v0.19.0
+	github.com/Servora-Kit/servora v0.19.1
+	github.com/Servora-Kit/servora/infra/kafka v0.19.1
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/twmb/franz-go v1.22.4
 )
