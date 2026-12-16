@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package servora.infra.nats.v1;
+
+import "google/protobuf/duration.proto";
+import "servora/conf/v1/annotations.proto";
+import "servora/redact/v3/redact.proto";
+import "servora/security/tls/v1/config.proto";
+
+option go_package = "github.com/Servora-Kit/servora/api/go/servora/infra/nats/v1;natspb";
+
+// NATS 定义通用 NATS / JetStream 客户端连接配置（对应顶层 nats 配置段）。
+message NATS {
+  option (servora.conf.v1.section) = true;
+  option (servora.conf.v1.section_key) = "nats";
+
+  // NATS 节点地址列表（如 nats://nats:4222；作为必填连接使用时至少包含 1 个非空地址）。
+  repeated string urls = 1;
+  // 客户端连接标识名称（可选，便于 NATS 服务端监控与日志排查）。
+  string name = 2;
+  // 建连与管理请求超时时间（默认 5s）。
+  google.protobuf.Duration timeout = 3 [(servora.conf.v1.field) = {default: "5s"}];
+  // 可选 TLS 传输加密配置。
+  servora.security.tls.v1.TLS tls = 4;
+
+  // Auth 定义 NATS 客户端身份认证参数（多种方式互斥，全留空表示无认证）。
+  message Auth {
+    // 静态认证令牌（日志自动脱敏）。
+    string token = 1 [(servora.redact.v3.value).string = ""];
+    // 认证用户名（需与 password 成对提供）。
+    string username = 2;
+    // 认证密码（日志自动脱敏，需与 username 成对提供）。
+    string password = 3 [(servora.redact.v3.value).string = ""];
+    // NATS 凭据文件（.creds，包含 User JWT 与 NKey）路径。
+    string credentials_file = 4;
+  }
+  // 可选身份认证配置。
+  Auth auth = 5 [(servora.redact.v3.value).message.apply = true];
+}
