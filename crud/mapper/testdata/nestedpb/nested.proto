@@ -106,3 +106,50 @@ message ClientFixture {
   optional string owner_user_id = 6 [(google.api.field_behavior) = OPTIONAL];
   google.protobuf.Timestamp create_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
+
+message SourceBinding {
+  optional string connection_ref = 1 [(google.api.field_behavior) = REQUIRED];
+  optional string context_dir = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+message TargetBinding {
+  optional string environment = 1 [(google.api.field_behavior) = REQUIRED];
+  optional string repo_url = 2 [(google.api.field_behavior) = REQUIRED];
+  optional bool auto_sync = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+enum FixtureConditionStatus {
+  FIXTURE_CONDITION_STATUS_UNSPECIFIED = 0;
+  FIXTURE_CONDITION_STATUS_TRUE = 1;
+  FIXTURE_CONDITION_STATUS_FALSE = 2;
+  FIXTURE_CONDITION_STATUS_UNKNOWN = 3;
+}
+
+message FixtureCondition {
+  string type = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  FixtureConditionStatus status = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string reason = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string message = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp last_transition_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+message DeliveryFixture {
+  option (google.api.resource) = {
+    type: "mappertest.servora.dev/DeliveryFixture"
+    pattern: "projects/{project}/deliveries/{delivery}"
+    singular: "deliveryFixture"
+    plural: "deliveryFixtures"
+  };
+
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+  string uid = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  optional string display_name = 3 [(google.api.field_behavior) = OPTIONAL];
+  SourceBinding source = 4 [(google.api.field_behavior) = OPTIONAL];
+  repeated TargetBinding targets = 5 [(google.api.field_behavior) = OPTIONAL];
+  int64 generation = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int64 observed_generation = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  bool reconciling = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  repeated FixtureCondition conditions = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string etag = 11;
+}

@@ -28,6 +28,22 @@ type optionFunc func(*mapperOptions) error
 
 func (option optionFunc) apply(options *mapperOptions) error { return option(options) }
 
+// WithOptions bundles multiple mapper options into one reusable Option.
+func WithOptions(opts ...Option) Option {
+	cloned := slices.Clone(opts)
+	return optionFunc(func(options *mapperOptions) error {
+		for index, opt := range cloned {
+			if opt == nil {
+				return fmt.Errorf("mapper: bundled option %d is nil", index)
+			}
+			if err := opt.apply(options); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 type fieldMappingOption struct {
 	poField string
 	field   FieldPath
@@ -45,11 +61,12 @@ type resourceNameOption struct {
 }
 
 type mapperOptions struct {
-	converters   []copier.TypeConverter
-	mappings     []fieldMappingOption
-	flattens     []FieldPath
-	hooks        []hookOption
-	resourceName *resourceNameOption
+	converters     []copier.TypeConverter
+	mappings       []fieldMappingOption
+	flattens       []FieldPath
+	structPrefixes []string
+	hooks          []hookOption
+	resourceName   *resourceNameOption
 }
 
 // WithConverters appends explicit converters after the framework defaults.
@@ -66,7 +83,8 @@ func WithConverters(converters ...TypeConverter) Option {
 	})
 }
 
-// WithFieldMapping maps one PO Go field to one generated top-level or nested singular-message resource field.
+// WithFieldMapping maps one PO Go field (top-level or dotted nested path such as "Spec.DisplayName")
+// to one generated top-level or nested singular-message resource field.
 func WithFieldMapping(poField string, resourceField FieldPath) Option {
 	return optionFunc(func(options *mapperOptions) error {
 		if strings.TrimSpace(poField) == "" {
@@ -76,6 +94,24 @@ func WithFieldMapping(poField string, resourceField FieldPath) Option {
 			return fmt.Errorf("mapper: resource field path is nil")
 		}
 		options.mappings = append(options.mappings, fieldMappingOption{poField: poField, field: resourceField})
+		return nil
+	})
+}
+
+// WithStructPrefix registers nested struct fields on PO (e.g. "Spec", "Status") whose exported fields
+// automatically project into unmapped top-level DTO fields (including nested submessages and repeated message slices).
+func WithStructPrefix(prefixes ...string) Option {
+	cloned := slices.Clone(prefixes)
+	return optionFunc(func(options *mapperOptions) error {
+		if len(cloned) == 0 {
+			return fmt.Errorf("mapper: WithStructPrefix requires at least one struct path")
+		}
+		for index, prefix := range cloned {
+			if strings.TrimSpace(prefix) == "" {
+				return fmt.Errorf("mapper: WithStructPrefix path %d is empty", index)
+			}
+		}
+		options.structPrefixes = append(options.structPrefixes, cloned...)
 		return nil
 	})
 }
@@ -140,8 +176,20 @@ type nestedStep struct {
 	elemType   reflect.Type
 }
 
+type sourcePathStep struct {
+	fieldIndex []int
+}
+
+type sourceFieldPath struct {
+	raw        string
+	topLevel   string
+	steps      []sourcePathStep
+	leafType   reflect.Type
+	isDotted   bool
+}
+
 type nestedFieldProjection struct {
-	sourceIndex []int
+	sourceSteps []sourcePathStep
 	steps       []nestedStep
 	leafIndex   []int
 	compute     func(reflect.Value) (reflect.Value, bool, error)
@@ -205,11 +253,11 @@ func NewResourceMapper[DTO proto.Message, PO any](options ...Option) (*ResourceM
 	nestedTopLevelTargets := make(map[protoreflect.FullName]struct{})
 	var nested []nestedFieldProjection
 	for _, mapping := range configuration.mappings {
-		source, ok := poType.FieldByName(mapping.poField)
-		if !ok || source.PkgPath != "" {
-			return nil, fmt.Errorf("mapper: PO field %q does not exist or is unexported", mapping.poField)
+		sourcePath, err := resolveSourceFieldPath(poType, mapping.poField)
+		if err != nil {
+			return nil, err
 		}
-		if _, duplicate := seenSources[mapping.poField]; duplicate {
+		if _, duplicate := seenSources[sourcePath.raw]; duplicate {
 			return nil, fmt.Errorf("mapper: PO field %q is mapped more than once", mapping.poField)
 		}
 		target := mapping.field.Descriptor()
@@ -232,7 +280,7 @@ func NewResourceMapper[DTO proto.Message, PO any](options ...Option) (*ResourceM
 		if _, duplicate := seenTargets[target.FullName()]; duplicate {
 			return nil, fmt.Errorf("mapper: resource field %s is mapped more than once", target.FullName())
 		}
-		if len(parts) == 1 {
+		if len(parts) == 1 && !sourcePath.isDotted && !needsStructuralProjection(sourcePath.leafType, dtoFieldType(dtoType.Elem(), target.Name()), configuration.converters) {
 			if target.ContainingMessage().FullName() != descriptor.FullName() {
 				return nil, fmt.Errorf("mapper: resource field %q is not a top-level field of %s", rawPath, descriptor.FullName())
 			}
@@ -243,15 +291,15 @@ func NewResourceMapper[DTO proto.Message, PO any](options ...Option) (*ResourceM
 			if !ok {
 				return nil, fmt.Errorf("mapper: generated DTO Go field for %s is missing", target.FullName())
 			}
-			if !typesMappable(source.Type, destination.Type, configuration.converters) {
-				return nil, fmt.Errorf("mapper: no converter from %v to %v for %s", source.Type, destination.Type, target.FullName())
+			if !typesMappable(sourcePath.leafType, destination.Type, configuration.converters) {
+				return nil, fmt.Errorf("mapper: no converter from %v to %v for %s", sourcePath.leafType, destination.Type, target.FullName())
 			}
-			fieldNameMap[mapping.poField] = destination.Name
+			fieldNameMap[sourcePath.topLevel] = destination.Name
 		} else {
 			projection, rootField, err := compileNestedProjection(
 				descriptor,
 				dtoType.Elem(),
-				source,
+				sourcePath,
 				rawPath,
 				parts,
 				target,
@@ -261,11 +309,15 @@ func NewResourceMapper[DTO proto.Message, PO any](options ...Option) (*ResourceM
 				return nil, err
 			}
 			nested = append(nested, projection)
-			nestedTopLevelTargets[rootField.FullName()] = struct{}{}
-			fieldNameMap[mapping.poField] = ""
+			if len(parts) > 1 {
+				nestedTopLevelTargets[rootField.FullName()] = struct{}{}
+			}
+			if !sourcePath.isDotted {
+				fieldNameMap[sourcePath.topLevel] = ""
+			}
 		}
-		explicitSources[mapping.poField] = struct{}{}
-		seenSources[mapping.poField] = struct{}{}
+		explicitSources[sourcePath.raw] = struct{}{}
+		seenSources[sourcePath.raw] = struct{}{}
 		seenTargets[target.FullName()] = struct{}{}
 		seenTargetPaths[rawPath] = struct{}{}
 	}
@@ -289,6 +341,34 @@ func NewResourceMapper[DTO proto.Message, PO any](options ...Option) (*ResourceM
 			return nil, err
 		}
 	}
+
+	resolvedPrefixes := make([]sourceFieldPath, 0, len(configuration.structPrefixes))
+	seenPrefixes := make(map[string]struct{}, len(configuration.structPrefixes))
+	for _, prefix := range configuration.structPrefixes {
+		sp, err := resolveSourceFieldPath(poType, prefix)
+		if err != nil {
+			return nil, fmt.Errorf("mapper: struct prefix %q: %w", prefix, err)
+		}
+		elemType := sp.leafType
+		if elemType.Kind() == reflect.Pointer {
+			elemType = elemType.Elem()
+		}
+		if elemType.Kind() != reflect.Struct {
+			return nil, fmt.Errorf("mapper: struct prefix %q resolves to non-struct type %v", prefix, sp.leafType)
+		}
+		if _, dup := seenPrefixes[sp.raw]; dup {
+			return nil, fmt.Errorf("mapper: struct prefix %q is registered more than once", sp.raw)
+		}
+		seenPrefixes[sp.raw] = struct{}{}
+		resolvedPrefixes = append(resolvedPrefixes, sp)
+		// Prevent copier from attempting shallow same-name copy of the prefix struct itself.
+		if !sp.isDotted {
+			if _, exists := fieldNameMap[sp.topLevel]; !exists {
+				fieldNameMap[sp.topLevel] = ""
+			}
+		}
+	}
+
 	fields := descriptor.Fields()
 	for index := range fields.Len() {
 		target := fields.Get(index)
@@ -299,23 +379,84 @@ func NewResourceMapper[DTO proto.Message, PO any](options ...Option) (*ResourceM
 		if !ok {
 			return nil, fmt.Errorf("mapper: generated DTO Go field for %s is missing", target.FullName())
 		}
-		source, ok := matchExportedField(poType, destination.Name)
-		if !ok {
+
+		var candidates []sourceFieldPath
+		if source, ok := matchExportedField(poType, destination.Name); ok {
+			if _, explicitlyMapped := seenSources[source.Name]; !explicitlyMapped {
+				candidates = append(candidates, sourceFieldPath{
+					raw:      source.Name,
+					topLevel: source.Name,
+					steps:    []sourcePathStep{{fieldIndex: slices.Clone(source.Index)}},
+					leafType: source.Type,
+				})
+			}
+		}
+		for _, pref := range resolvedPrefixes {
+			if target.FullName() == identifier.FullName() && configuration.resourceName != nil {
+				continue
+			}
+			prefStruct := pref.leafType
+			if prefStruct.Kind() == reflect.Pointer {
+				prefStruct = prefStruct.Elem()
+			}
+			source, ok := matchExportedField(prefStruct, destination.Name)
+			if !ok {
+				continue
+			}
+			fullRaw := pref.raw + "." + source.Name
+			if _, explicitlyMapped := seenSources[fullRaw]; explicitlyMapped {
+				continue
+			}
+			steps := append(slices.Clone(pref.steps), sourcePathStep{fieldIndex: slices.Clone(source.Index)})
+			candidates = append(candidates, sourceFieldPath{
+				raw:      fullRaw,
+				topLevel: pref.topLevel,
+				steps:    steps,
+				leafType: source.Type,
+				isDotted: true,
+			})
+		}
+
+		if len(candidates) == 0 {
 			continue
 		}
-		if _, explicitlyMapped := seenSources[source.Name]; explicitlyMapped {
-			continue
+		if len(candidates) > 1 {
+			names := make([]string, len(candidates))
+			for i, c := range candidates {
+				names[i] = c.raw
+			}
+			return nil, fmt.Errorf("mapper: DTO field %s ambiguously matches multiple source fields %v", target.FullName(), names)
 		}
+
+		chosen := candidates[0]
 		if _, hasNestedChildren := nestedTopLevelTargets[target.FullName()]; hasNestedChildren {
-			return nil, fmt.Errorf("mapper: same-name PO field %q conflicts with nested mapping under %s", source.Name, target.FullName())
+			return nil, fmt.Errorf("mapper: same-name PO field %q conflicts with nested mapping under %s", chosen.raw, target.FullName())
 		}
-		if !typesMappable(source.Type, destination.Type, configuration.converters) {
-			return nil, fmt.Errorf("mapper: no converter from %v to %v for same-name field %s", source.Type, destination.Type, target.FullName())
+		if !chosen.isDotted && !needsStructuralProjection(chosen.leafType, destination.Type, configuration.converters) {
+			if !typesMappable(chosen.leafType, destination.Type, configuration.converters) {
+				return nil, fmt.Errorf("mapper: no converter from %v to %v for same-name field %s", chosen.leafType, destination.Type, target.FullName())
+			}
+			if chosen.topLevel != destination.Name {
+				fieldNameMap[chosen.topLevel] = destination.Name
+			}
+		} else {
+			compute, ok, err := compileValueProjector(chosen.leafType, destination.Type, configuration.converters)
+			if err != nil {
+				return nil, fmt.Errorf("mapper: field %s from %q: %w", target.FullName(), chosen.raw, err)
+			}
+			if !ok {
+				return nil, fmt.Errorf("mapper: no converter from %v to %v for same-name field %s", chosen.leafType, destination.Type, target.FullName())
+			}
+			nested = append(nested, nestedFieldProjection{
+				sourceSteps: chosen.steps,
+				leafIndex:   slices.Clone(destination.Index),
+				compute:     compute,
+			})
+			if !chosen.isDotted {
+				fieldNameMap[chosen.topLevel] = ""
+			}
 		}
-		if source.Name != destination.Name {
-			fieldNameMap[source.Name] = destination.Name
-		}
-		seenSources[source.Name] = struct{}{}
+		seenSources[chosen.raw] = struct{}{}
 	}
 	if len(fieldNameMap) > 0 {
 		copyOption.FieldNameMapping = []copier.FieldNameMapping{{
@@ -557,10 +698,16 @@ func expandFlattenedProjections(
 				}
 			}
 			childParts := append(slices.Clone(parts), string(child.Name()))
+			sourcePath := sourceFieldPath{
+				raw:      source.Name,
+				topLevel: source.Name,
+				steps:    []sourcePathStep{{fieldIndex: slices.Clone(source.Index)}},
+				leafType: source.Type,
+			}
 			projection, rootField, err := compileNestedProjection(
 				rootDescriptor,
 				rootGoType,
-				source,
+				sourcePath,
 				childPath,
 				childParts,
 				child,
@@ -622,7 +769,7 @@ func resolveSubMessageGoType(
 func compileNestedProjection(
 	rootDescriptor protoreflect.MessageDescriptor,
 	rootGoType reflect.Type,
-	source reflect.StructField,
+	source sourceFieldPath,
 	rawPath string,
 	parts []string,
 	target protoreflect.FieldDescriptor,
@@ -686,15 +833,21 @@ func compileNestedProjection(
 				rawPath, fieldDesc.FullName(), target.FullName(),
 			)
 		}
-		compute, ok := compileValueProjector(source.Type, goField.Type, converters)
+		compute, ok, err := compileValueProjector(source.leafType, goField.Type, converters)
+		if err != nil {
+			return nestedFieldProjection{}, nil, fmt.Errorf(
+				"mapper: field %s from %q: %w",
+				target.FullName(), source.raw, err,
+			)
+		}
 		if !ok {
 			return nestedFieldProjection{}, nil, fmt.Errorf(
 				"mapper: no converter from %v to %v for %s",
-				source.Type, goField.Type, target.FullName(),
+				source.leafType, goField.Type, target.FullName(),
 			)
 		}
 		return nestedFieldProjection{
-			sourceIndex: slices.Clone(source.Index),
+			sourceSteps: source.steps,
 			steps:       steps,
 			leafIndex:   slices.Clone(goField.Index),
 			compute:     compute,
@@ -706,7 +859,7 @@ func compileNestedProjection(
 func compileValueProjector(
 	sourceType, leafType reflect.Type,
 	converters []copier.TypeConverter,
-) (func(reflect.Value) (reflect.Value, bool, error), bool) {
+) (func(reflect.Value) (reflect.Value, bool, error), bool, error) {
 	for index := len(converters) - 1; index >= 0; index-- {
 		converter := converters[index]
 		if reflect.TypeOf(converter.SrcType) == sourceType && reflect.TypeOf(converter.DstType) == leafType {
@@ -721,46 +874,269 @@ func compileValueProjector(
 					return reflect.Value{}, false, nil
 				}
 				return dst, true, nil
-			}, true
+			}, true, nil
 		}
 	}
-	if !sourceType.AssignableTo(leafType) {
-		return nil, false
+	if sourceType.AssignableTo(leafType) {
+		if leafType.Implements(reflect.TypeFor[proto.Message]()) {
+			return func(source reflect.Value) (reflect.Value, bool, error) {
+				cloned := proto.Clone(source.Interface().(proto.Message))
+				return reflect.ValueOf(cloned), true, nil
+			}, true, nil
+		}
+		switch leafType.Kind() {
+		case reflect.Pointer:
+			elemType := leafType.Elem()
+			return func(source reflect.Value) (reflect.Value, bool, error) {
+				copied := reflect.New(elemType)
+				copied.Elem().Set(source.Elem())
+				return copied, true, nil
+			}, true, nil
+		case reflect.Slice:
+			return func(source reflect.Value) (reflect.Value, bool, error) {
+				copied := reflect.MakeSlice(leafType, source.Len(), source.Len())
+				reflect.Copy(copied, source)
+				return copied, true, nil
+			}, true, nil
+		case reflect.Map:
+			return func(source reflect.Value) (reflect.Value, bool, error) {
+				copied := reflect.MakeMapWithSize(leafType, source.Len())
+				iter := source.MapRange()
+				for iter.Next() {
+					copied.SetMapIndex(iter.Key(), iter.Value())
+				}
+				return copied, true, nil
+			}, true, nil
+		default:
+			return func(source reflect.Value) (reflect.Value, bool, error) {
+				return source, true, nil
+			}, true, nil
+		}
 	}
-	if leafType.Implements(reflect.TypeFor[proto.Message]()) {
-		return func(source reflect.Value) (reflect.Value, bool, error) {
-			cloned := proto.Clone(source.Interface().(proto.Message))
-			return reflect.ValueOf(cloned), true, nil
-		}, true
+
+	if isStructToProtoPair(sourceType, leafType) {
+		return compileStructToProtoProjector(sourceType, leafType, converters)
 	}
-	switch leafType.Kind() {
-	case reflect.Pointer:
-		elemType := leafType.Elem()
-		return func(source reflect.Value) (reflect.Value, bool, error) {
-			copied := reflect.New(elemType)
-			copied.Elem().Set(source.Elem())
-			return copied, true, nil
-		}, true
-	case reflect.Slice:
-		return func(source reflect.Value) (reflect.Value, bool, error) {
-			copied := reflect.MakeSlice(leafType, source.Len(), source.Len())
-			reflect.Copy(copied, source)
-			return copied, true, nil
-		}, true
-	case reflect.Map:
-		return func(source reflect.Value) (reflect.Value, bool, error) {
-			copied := reflect.MakeMapWithSize(leafType, source.Len())
-			iter := source.MapRange()
-			for iter.Next() {
-				copied.SetMapIndex(iter.Key(), iter.Value())
+	if isSliceOfStructToProtoPair(sourceType, leafType) {
+		return compileSliceStructToProtoProjector(sourceType, leafType, converters)
+	}
+	return nil, false, nil
+}
+
+func resolveSourceFieldPath(rootType reflect.Type, dotted string) (sourceFieldPath, error) {
+	parts := strings.Split(dotted, ".")
+	if len(parts) == 0 || slices.Contains(parts, "") {
+		return sourceFieldPath{}, fmt.Errorf("mapper: PO field path %q has an empty segment", dotted)
+	}
+	curType := rootType
+	steps := make([]sourcePathStep, 0, len(parts))
+	for index, part := range parts {
+		if curType.Kind() == reflect.Pointer {
+			curType = curType.Elem()
+		}
+		if curType.Kind() != reflect.Struct {
+			return sourceFieldPath{}, fmt.Errorf("mapper: PO field path %q traverses non-struct type %v at %q", dotted, curType, part)
+		}
+		field, ok := curType.FieldByName(part)
+		if !ok || field.PkgPath != "" {
+			return sourceFieldPath{}, fmt.Errorf("mapper: PO field %q does not exist or is unexported", dotted)
+		}
+		steps = append(steps, sourcePathStep{fieldIndex: slices.Clone(field.Index)})
+		curType = field.Type
+		if index == len(parts)-1 {
+			return sourceFieldPath{
+				raw:      dotted,
+				topLevel: parts[0],
+				steps:    steps,
+				leafType: curType,
+				isDotted: len(parts) > 1,
+			}, nil
+		}
+	}
+	return sourceFieldPath{}, fmt.Errorf("mapper: PO field path %q is empty", dotted)
+}
+
+func dtoFieldType(dtoElem reflect.Type, name protoreflect.Name) reflect.Type {
+	if field, ok := protoGoField(dtoElem, name); ok {
+		return field.Type
+	}
+	return nil
+}
+
+func needsStructuralProjection(sourceType, destType reflect.Type, converters []copier.TypeConverter) bool {
+	if destType == nil || typesMappable(sourceType, destType, converters) {
+		return false
+	}
+	return isStructToProtoPair(sourceType, destType) || isSliceOfStructToProtoPair(sourceType, destType)
+}
+
+func isCustomProtoMessageType(t reflect.Type) bool {
+	if t == nil || t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct {
+		return false
+	}
+	if !t.Implements(reflect.TypeFor[proto.Message]()) {
+		return false
+	}
+	msg := reflect.New(t.Elem()).Interface().(proto.Message)
+	return !isWellKnownMessage(msg.ProtoReflect().Descriptor())
+}
+
+func isPlainStructOrPtr(t reflect.Type) bool {
+	if t == nil {
+		return false
+	}
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t.Kind() == reflect.Struct
+}
+
+func isStructToProtoPair(sourceType, destType reflect.Type) bool {
+	return isPlainStructOrPtr(sourceType) && isCustomProtoMessageType(destType) && !sourceType.Implements(reflect.TypeFor[proto.Message]())
+}
+
+func isSliceOfStructToProtoPair(sourceType, destType reflect.Type) bool {
+	if sourceType == nil || destType == nil || sourceType.Kind() != reflect.Slice || destType.Kind() != reflect.Slice {
+		return false
+	}
+	return isStructToProtoPair(sourceType.Elem(), destType.Elem())
+}
+
+func compileStructToProtoProjector(
+	sourceType, destType reflect.Type,
+	converters []copier.TypeConverter,
+) (func(reflect.Value) (reflect.Value, bool, error), bool, error) {
+	isPtr := sourceType.Kind() == reflect.Pointer
+	srcStruct := sourceType
+	if isPtr {
+		srcStruct = sourceType.Elem()
+	}
+	dstElem := destType.Elem()
+	desc := reflect.New(dstElem).Interface().(proto.Message).ProtoReflect().Descriptor()
+
+	type childProj struct {
+		srcIndex []int
+		dstIndex []int
+		compute  func(reflect.Value) (reflect.Value, bool, error)
+	}
+	children := make([]childProj, 0)
+	fields := desc.Fields()
+	for i := range fields.Len() {
+		fdesc := fields.Get(i)
+		dstField, ok := protoGoField(dstElem, fdesc.Name())
+		if !ok {
+			continue
+		}
+		srcField, matched, err := matchExportedFieldUnique(srcStruct, dstField.Name)
+		if err != nil {
+			return nil, false, err
+		}
+		if !matched {
+			continue
+		}
+		comp, ok, err := compileValueProjector(srcField.Type, dstField.Type, converters)
+		if err != nil {
+			return nil, false, fmt.Errorf("sub-field %s: %w", fdesc.FullName(), err)
+		}
+		if !ok {
+			return nil, false, fmt.Errorf("no converter from %v to %v for sub-field %s", srcField.Type, dstField.Type, fdesc.FullName())
+		}
+		children = append(children, childProj{
+			srcIndex: slices.Clone(srcField.Index),
+			dstIndex: slices.Clone(dstField.Index),
+			compute:  comp,
+		})
+	}
+	if len(children) == 0 {
+		return nil, false, nil
+	}
+
+	return func(source reflect.Value) (reflect.Value, bool, error) {
+		if isPtr {
+			if source.IsNil() {
+				return reflect.Value{}, false, nil
 			}
-			return copied, true, nil
-		}, true
-	default:
-		return func(source reflect.Value) (reflect.Value, bool, error) {
-			return source, true, nil
-		}, true
+			source = source.Elem()
+		}
+		dstPtr := reflect.New(dstElem)
+		dstVal := dstPtr.Elem()
+		anySet := false
+		for _, child := range children {
+			sv, ok := fieldByIndexIfPresent(source, child.srcIndex)
+			if !ok || isSourceAbsent(sv) {
+				continue
+			}
+			dv, present, err := child.compute(sv)
+			if err != nil {
+				return reflect.Value{}, false, err
+			}
+			if !present {
+				continue
+			}
+			dstVal.FieldByIndex(child.dstIndex).Set(dv)
+			anySet = true
+		}
+		if !anySet && !isPtr {
+			return reflect.Value{}, false, nil
+		}
+		return dstPtr, true, nil
+	}, true, nil
+}
+
+func compileSliceStructToProtoProjector(
+	sourceType, destType reflect.Type,
+	converters []copier.TypeConverter,
+) (func(reflect.Value) (reflect.Value, bool, error), bool, error) {
+	elemComp, ok, err := compileStructToProtoProjector(sourceType.Elem(), destType.Elem(), converters)
+	if err != nil || !ok {
+		return nil, ok, err
 	}
+	return func(source reflect.Value) (reflect.Value, bool, error) {
+		if source.Len() == 0 {
+			return reflect.Value{}, false, nil
+		}
+		out := reflect.MakeSlice(destType, 0, source.Len())
+		for i := range source.Len() {
+			elem := source.Index(i)
+			if elem.Kind() == reflect.Pointer && elem.IsNil() {
+				continue
+			}
+			projected, present, err := elemComp(elem)
+			if err != nil {
+				return reflect.Value{}, false, fmt.Errorf("index %d: %w", i, err)
+			}
+			if !present {
+				projected = reflect.New(destType.Elem().Elem())
+			}
+			out = reflect.Append(out, projected)
+		}
+		if out.Len() == 0 {
+			return reflect.Value{}, false, nil
+		}
+		return out, true, nil
+	}, true, nil
+}
+
+func matchExportedFieldUnique(structType reflect.Type, targetName string) (reflect.StructField, bool, error) {
+	if field, ok := structType.FieldByName(targetName); ok && field.PkgPath == "" {
+		return field, true, nil
+	}
+	var matches []reflect.StructField
+	for field := range structType.Fields() {
+		if field.PkgPath != "" || !token.IsExported(field.Name) {
+			continue
+		}
+		if strings.EqualFold(field.Name, targetName) {
+			matches = append(matches, field)
+		}
+	}
+	if len(matches) == 0 {
+		return reflect.StructField{}, false, nil
+	}
+	if len(matches) > 1 {
+		return reflect.StructField{}, false, fmt.Errorf("ambiguous field match for %q on %v", targetName, structType)
+	}
+	return matches[0], true, nil
 }
 
 func applyNestedProjections(
@@ -768,7 +1144,7 @@ func applyNestedProjections(
 	projections []nestedFieldProjection,
 ) error {
 	for _, projection := range projections {
-		source, ok := fieldByIndexIfPresent(poElem, projection.sourceIndex)
+		source, ok := evalSourcePath(poElem, projection.sourceSteps)
 		if !ok || isSourceAbsent(source) {
 			continue
 		}
@@ -790,6 +1166,24 @@ func applyNestedProjections(
 		current.FieldByIndex(projection.leafIndex).Set(destination)
 	}
 	return nil
+}
+
+func evalSourcePath(root reflect.Value, steps []sourcePathStep) (reflect.Value, bool) {
+	cur := root
+	for _, step := range steps {
+		if cur.Kind() == reflect.Pointer {
+			if cur.IsNil() {
+				return reflect.Value{}, false
+			}
+			cur = cur.Elem()
+		}
+		var ok bool
+		cur, ok = fieldByIndexIfPresent(cur, step.fieldIndex)
+		if !ok {
+			return reflect.Value{}, false
+		}
+	}
+	return cur, true
 }
 
 func fieldByIndexIfPresent(value reflect.Value, index []int) (reflect.Value, bool) {

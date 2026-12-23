@@ -651,3 +651,181 @@ func (name *ClientFixtureName) UnmarshalText(text []byte) error {
 	*name = parsed
 	return nil
 }
+
+// DeliveryFixtureResourceType is the canonical AIP resource type for DeliveryFixture.
+const DeliveryFixtureResourceType = "mappertest.servora.dev/DeliveryFixture"
+
+// DeliveryFixtureCRUDDescriptor returns the official protobuf descriptor for DeliveryFixture.
+func DeliveryFixtureCRUDDescriptor() protoreflect.MessageDescriptor {
+	return (&DeliveryFixture{}).ProtoReflect().Descriptor()
+}
+
+// DeliveryFixtureFieldPath identifies one canonical protobuf field path and resolves its leaf descriptor lazily.
+type DeliveryFixtureFieldPath struct{ path string }
+
+// String returns the canonical protobuf snake_case path.
+func (path DeliveryFixtureFieldPath) String() string { return path.path }
+
+// Descriptor returns the path leaf descriptor.
+func (path DeliveryFixtureFieldPath) Descriptor() protoreflect.FieldDescriptor {
+	return resolveDeliveryFixtureFieldPath(path.path)
+}
+
+func resolveDeliveryFixtureFieldPath(path string) protoreflect.FieldDescriptor {
+	descriptor := DeliveryFixtureCRUDDescriptor()
+	parts := strings.Split(path, ".")
+	var leaf protoreflect.FieldDescriptor
+	for index, part := range parts {
+		leaf = descriptor.Fields().ByName(protoreflect.Name(part))
+		if leaf == nil {
+			panic(fmt.Sprintf("generated CRUD field path %q is missing", path))
+		}
+		if index < len(parts)-1 {
+			if leaf.Message() == nil || leaf.IsList() || leaf.IsMap() {
+				panic(fmt.Sprintf("generated CRUD field path %q traverses a non-message field", path))
+			}
+			descriptor = leaf.Message()
+		}
+	}
+	return leaf
+}
+
+// DeliveryFixtureFields contains every supported resource field path.
+var DeliveryFixtureFields = struct {
+	Name                DeliveryFixtureFieldPath
+	Uid                 DeliveryFixtureFieldPath
+	DisplayName         DeliveryFixtureFieldPath
+	Source              DeliveryFixtureFieldPath
+	SourceConnectionRef DeliveryFixtureFieldPath
+	SourceContextDir    DeliveryFixtureFieldPath
+	Targets             DeliveryFixtureFieldPath
+	Generation          DeliveryFixtureFieldPath
+	ObservedGeneration  DeliveryFixtureFieldPath
+	Reconciling         DeliveryFixtureFieldPath
+	Conditions          DeliveryFixtureFieldPath
+	CreateTime          DeliveryFixtureFieldPath
+	Etag                DeliveryFixtureFieldPath
+}{
+	Name:                DeliveryFixtureFieldPath{path: "name"},
+	Uid:                 DeliveryFixtureFieldPath{path: "uid"},
+	DisplayName:         DeliveryFixtureFieldPath{path: "display_name"},
+	Source:              DeliveryFixtureFieldPath{path: "source"},
+	SourceConnectionRef: DeliveryFixtureFieldPath{path: "source.connection_ref"},
+	SourceContextDir:    DeliveryFixtureFieldPath{path: "source.context_dir"},
+	Targets:             DeliveryFixtureFieldPath{path: "targets"},
+	Generation:          DeliveryFixtureFieldPath{path: "generation"},
+	ObservedGeneration:  DeliveryFixtureFieldPath{path: "observed_generation"},
+	Reconciling:         DeliveryFixtureFieldPath{path: "reconciling"},
+	Conditions:          DeliveryFixtureFieldPath{path: "conditions"},
+	CreateTime:          DeliveryFixtureFieldPath{path: "create_time"},
+	Etag:                DeliveryFixtureFieldPath{path: "etag"},
+}
+
+// DeliveryFixtureUpdateFields contains every mutable client-writable resource field path.
+var DeliveryFixtureUpdateFields = struct {
+	DisplayName         DeliveryFixtureFieldPath
+	Source              DeliveryFixtureFieldPath
+	SourceConnectionRef DeliveryFixtureFieldPath
+	SourceContextDir    DeliveryFixtureFieldPath
+	Targets             DeliveryFixtureFieldPath
+}{
+	DisplayName:         DeliveryFixtureFieldPath{path: "display_name"},
+	Source:              DeliveryFixtureFieldPath{path: "source"},
+	SourceConnectionRef: DeliveryFixtureFieldPath{path: "source.connection_ref"},
+	SourceContextDir:    DeliveryFixtureFieldPath{path: "source.context_dir"},
+	Targets:             DeliveryFixtureFieldPath{path: "targets"},
+}
+
+// DeliveryFixtureName is the typed parts value for a canonical DeliveryFixture resource name.
+type DeliveryFixtureName struct {
+	Project  string
+	Delivery string
+}
+
+// NewDeliveryFixtureName constructs the parts for pattern "projects/{project}/deliveries/{delivery}".
+func NewDeliveryFixtureName(project string, delivery string) DeliveryFixtureName {
+	return DeliveryFixtureName{
+		Project:  project,
+		Delivery: delivery,
+	}
+}
+
+// ParseDeliveryFixtureName parses one canonical resource name.
+func ParseDeliveryFixtureName(value string) (DeliveryFixtureName, error) {
+	if value != "" && !strings.HasPrefix(value, "/") && !strings.HasSuffix(value, "/") {
+		if resourcename.Match("projects/{project}/deliveries/{delivery}", value) {
+			var candidate DeliveryFixtureName
+			if err := resourcename.Sscan(value, "projects/{project}/deliveries/{delivery}", &candidate.Project, &candidate.Delivery); err == nil {
+				if err := candidate.Validate(); err == nil {
+					return candidate, nil
+				}
+			}
+		}
+	}
+	return DeliveryFixtureName{}, v1.ErrorCrudErrorReasonInvalidResourceName("invalid DeliveryFixture resource name %q", value)
+}
+
+// Validate checks the selected pattern and all variable segments.
+func (name DeliveryFixtureName) Validate() error {
+	if name.Project == "" || strings.Contains(name.Project, "/") || resourcename.Segment(name.Project).IsVariable() {
+		return v1.ErrorCrudErrorReasonInvalidResourceName("DeliveryFixture resource name variable project must be a non-empty concrete segment without slash")
+	}
+	if name.Delivery == "" || strings.Contains(name.Delivery, "/") || resourcename.Segment(name.Delivery).IsVariable() {
+		return v1.ErrorCrudErrorReasonInvalidResourceName("DeliveryFixture resource name variable delivery must be a non-empty concrete segment without slash")
+	}
+	return nil
+}
+
+// String formats the resource name without error (returns empty string if pattern is unselected).
+func (name DeliveryFixtureName) String() string {
+	return resourcename.Sprint("projects/{project}/deliveries/{delivery}", name.Project, name.Delivery)
+}
+
+// Format validates and formats an unescaped canonical relative resource name.
+func (name DeliveryFixtureName) Format() (string, error) {
+	if err := name.Validate(); err != nil {
+		return "", err
+	}
+	return name.String(), nil
+}
+
+// MustFormat validates and formats an unescaped canonical relative resource name, or panics when invalid.
+func (name DeliveryFixtureName) MustFormat() string {
+	formatted, err := name.Format()
+	if err != nil {
+		panic(err)
+	}
+	return formatted
+}
+
+// ContainsWildcard reports whether any variable segment is the AIP-159 wildcard "-".
+func (name DeliveryFixtureName) ContainsWildcard() bool {
+	return resourcename.ContainsWildcard(name.String())
+}
+
+// Type returns the canonical AIP resource type name.
+func (name DeliveryFixtureName) Type() string { return DeliveryFixtureResourceType }
+
+// Pattern returns the selected AIP resource name pattern.
+func (name DeliveryFixtureName) Pattern() string {
+	return "projects/{project}/deliveries/{delivery}"
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (name DeliveryFixtureName) MarshalText() ([]byte, error) {
+	formatted, err := name.Format()
+	if err != nil {
+		return nil, err
+	}
+	return []byte(formatted), nil
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (name *DeliveryFixtureName) UnmarshalText(text []byte) error {
+	parsed, err := ParseDeliveryFixtureName(string(text))
+	if err != nil {
+		return err
+	}
+	*name = parsed
+	return nil
+}

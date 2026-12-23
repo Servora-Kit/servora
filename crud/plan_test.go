@@ -269,6 +269,155 @@ func TestToResponseValidatesNameClonesAndClearsInputOnly(t *testing.T) {
 	}
 }
 
+func TestPrepareUpdateOptionalSubmessageClearHasAndApplyTo(t *testing.T) {
+	t.Parallel()
+
+	plan := crud.MustBuildResourcePlan[*nestedpb.DeliveryFixture](nestedpb.DeliveryFixtureCRUDDescriptor())
+
+	// 1. Clearing OPTIONAL submessage `source` (nil) must succeed even though source.connection_ref is REQUIRED.
+	clearSource, err := plan.PrepareUpdate(
+		&nestedpb.DeliveryFixture{
+			Name: "projects/p1/deliveries/d1",
+			Etag: "rv-1",
+		},
+		&fieldmaskpb.FieldMask{Paths: []string{"source"}},
+	)
+	if err != nil {
+		t.Fatalf("PrepareUpdate clear optional source: %v", err)
+	}
+	if !clearSource.Has(nestedpb.DeliveryFixtureUpdateFields.Source) {
+		t.Fatal("Has(Source) = false, want true when clearing source")
+	}
+	if !clearSource.IsCleared(nestedpb.DeliveryFixtureUpdateFields.Source) {
+		t.Fatal("IsCleared(Source) = false, want true when clearing source")
+	}
+
+	current := &nestedpb.DeliveryFixture{
+		Name:        "projects/p1/deliveries/d1",
+		DisplayName: new("Old App"),
+		Source: &nestedpb.SourceBinding{
+			ConnectionRef: new("repo-1"),
+			ContextDir:    new("services/api"),
+		},
+		Targets: []*nestedpb.TargetBinding{
+			{Environment: new("dev"), RepoUrl: new("https://git.example/deploy"), AutoSync: new(true)},
+		},
+		Etag: "rv-1",
+	}
+
+	cleared, err := clearSource.ApplyTo(current)
+	if err != nil {
+		t.Fatalf("ApplyTo clear source: %v", err)
+	}
+	if cleared.GetSource() != nil {
+		t.Fatalf("ApplyTo did not clear source: %+v", cleared.GetSource())
+	}
+	if cleared.GetDisplayName() != "Old App" || len(cleared.GetTargets()) != 1 {
+		t.Fatalf("ApplyTo mutated unselected fields: %+v", cleared)
+	}
+	if current.GetSource() == nil {
+		t.Fatal("ApplyTo mutated current in place")
+	}
+
+	// 2. Setting non-nil SourceBinding without REQUIRED connection_ref must still fail.
+	if _, err := plan.PrepareUpdate(
+		&nestedpb.DeliveryFixture{
+			Source: &nestedpb.SourceBinding{ContextDir: new("cmd/server")},
+		},
+		&fieldmaskpb.FieldMask{Paths: []string{"source"}},
+	); !crudpb.IsCrudErrorReasonInvalidFieldValue(err) {
+		t.Fatalf("PrepareUpdate non-nil source without required connection_ref = %v, want INVALID_FIELD_VALUE", err)
+	}
+
+	// 3. Partial leaf patch on source.context_dir must mark Has(Source)=true and preserve connection_ref in ApplyTo.
+	leafPatch, err := plan.PrepareUpdate(
+		&nestedpb.DeliveryFixture{
+			Source: &nestedpb.SourceBinding{ContextDir: new("cmd/worker")},
+		},
+		&fieldmaskpb.FieldMask{Paths: []string{"source.context_dir"}},
+	)
+	if err != nil {
+		t.Fatalf("PrepareUpdate source.context_dir: %v", err)
+	}
+	if !leafPatch.Has(nestedpb.DeliveryFixtureUpdateFields.Source) {
+		t.Fatal("Has(Source) = false for descendant selection source.context_dir, want true")
+	}
+	if leafPatch.IsCleared(nestedpb.DeliveryFixtureUpdateFields.Source) {
+		t.Fatal("IsCleared(Source) = true for leaf patch, want false")
+	}
+	patched, err := leafPatch.ApplyTo(current)
+	if err != nil {
+		t.Fatalf("ApplyTo source.context_dir: %v", err)
+	}
+	if patched.GetSource().GetConnectionRef() != "repo-1" || patched.GetSource().GetContextDir() != "cmd/worker" {
+		t.Fatalf("ApplyTo leaf patch corrupted source: %+v", patched.GetSource())
+	}
+
+	// 4. Clearing a leaf inside an absent submessage does not materialize an empty submessage.
+	clearLeafOnNil, err := plan.PrepareUpdate(
+		&nestedpb.DeliveryFixture{},
+		&fieldmaskpb.FieldMask{Paths: []string{"source.context_dir"}},
+	)
+	if err != nil {
+		t.Fatalf("PrepareUpdate clear source.context_dir: %v", err)
+	}
+	stillNil, err := clearLeafOnNil.ApplyTo(cleared)
+	if err != nil {
+		t.Fatalf("ApplyTo clear leaf on nil submessage: %v", err)
+	}
+	if stillNil.GetSource() != nil {
+		t.Fatalf("ApplyTo materialized empty source when clearing leaf: %+v", stillNil.GetSource())
+	}
+
+	// 5. Repeated message list replacement & clearing.
+	replaceTargets, err := plan.PrepareUpdate(
+		&nestedpb.DeliveryFixture{
+			Targets: []*nestedpb.TargetBinding{
+				{Environment: new("prod"), RepoUrl: new("https://git.example/prod"), AutoSync: new(false)},
+			},
+		},
+		&fieldmaskpb.FieldMask{Paths: []string{"targets"}},
+	)
+	if err != nil {
+		t.Fatalf("PrepareUpdate replace targets: %v", err)
+	}
+	replaced, err := replaceTargets.ApplyTo(current)
+	if err != nil {
+		t.Fatalf("ApplyTo replace targets: %v", err)
+	}
+	if len(replaced.GetTargets()) != 1 || replaced.GetTargets()[0].GetEnvironment() != "prod" || replaced.GetTargets()[0].GetAutoSync() {
+		t.Fatalf("ApplyTo replaced targets = %+v", replaced.GetTargets())
+	}
+
+	clearTargets, err := plan.PrepareUpdate(
+		&nestedpb.DeliveryFixture{},
+		&fieldmaskpb.FieldMask{Paths: []string{"targets"}},
+	)
+	if err != nil {
+		t.Fatalf("PrepareUpdate clear targets: %v", err)
+	}
+	noTargets, err := clearTargets.ApplyTo(current)
+	if err != nil {
+		t.Fatalf("ApplyTo clear targets: %v", err)
+	}
+	if len(noTargets.GetTargets()) != 0 {
+		t.Fatalf("ApplyTo did not clear targets: %+v", noTargets.GetTargets())
+	}
+
+	// 6. ApplyTo enforces immutable validations before merging.
+	userPlan := userResourcePlan()
+	immUpd, err := userPlan.PrepareUpdate(
+		&examplev1.User{TenantPlan: new("enterprise"), DisplayName: new("New")},
+		&fieldmaskpb.FieldMask{Paths: []string{"tenant_plan", "display_name"}},
+	)
+	if err != nil {
+		t.Fatalf("PrepareUpdate immutable: %v", err)
+	}
+	if _, err := immUpd.ApplyTo(&examplev1.User{TenantPlan: new("free")}); !crudpb.IsCrudErrorReasonInvalidFieldValue(err) {
+		t.Fatalf("ApplyTo immutable mismatch error = %v, want INVALID_FIELD_VALUE", err)
+	}
+}
+
 func assertBehavior(
 	t *testing.T,
 	plan *crud.ResourcePlan[*examplev1.User],

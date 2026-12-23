@@ -167,6 +167,58 @@ func (TokenEndpointAuthMethod) EnumDescriptor() ([]byte, []int) {
 	return file_nested_proto_rawDescGZIP(), []int{2}
 }
 
+type FixtureConditionStatus int32
+
+const (
+	FixtureConditionStatus_FIXTURE_CONDITION_STATUS_UNSPECIFIED FixtureConditionStatus = 0
+	FixtureConditionStatus_FIXTURE_CONDITION_STATUS_TRUE        FixtureConditionStatus = 1
+	FixtureConditionStatus_FIXTURE_CONDITION_STATUS_FALSE       FixtureConditionStatus = 2
+	FixtureConditionStatus_FIXTURE_CONDITION_STATUS_UNKNOWN     FixtureConditionStatus = 3
+)
+
+// Enum value maps for FixtureConditionStatus.
+var (
+	FixtureConditionStatus_name = map[int32]string{
+		0: "FIXTURE_CONDITION_STATUS_UNSPECIFIED",
+		1: "FIXTURE_CONDITION_STATUS_TRUE",
+		2: "FIXTURE_CONDITION_STATUS_FALSE",
+		3: "FIXTURE_CONDITION_STATUS_UNKNOWN",
+	}
+	FixtureConditionStatus_value = map[string]int32{
+		"FIXTURE_CONDITION_STATUS_UNSPECIFIED": 0,
+		"FIXTURE_CONDITION_STATUS_TRUE":        1,
+		"FIXTURE_CONDITION_STATUS_FALSE":       2,
+		"FIXTURE_CONDITION_STATUS_UNKNOWN":     3,
+	}
+)
+
+func (x FixtureConditionStatus) Enum() *FixtureConditionStatus {
+	p := new(FixtureConditionStatus)
+	*p = x
+	return p
+}
+
+func (x FixtureConditionStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (FixtureConditionStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_nested_proto_enumTypes[3].Descriptor()
+}
+
+func (FixtureConditionStatus) Type() protoreflect.EnumType {
+	return &file_nested_proto_enumTypes[3]
+}
+
+func (x FixtureConditionStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use FixtureConditionStatus.Descriptor instead.
+func (FixtureConditionStatus) EnumDescriptor() ([]byte, []int) {
+	return file_nested_proto_rawDescGZIP(), []int{3}
+}
+
 type Address struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	City          *string                `protobuf:"bytes,1,opt,name=city,proto3,oneof" json:"city,omitempty"`
@@ -695,6 +747,318 @@ func (x *ClientFixture) GetCreateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+type SourceBinding struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionRef *string                `protobuf:"bytes,1,opt,name=connection_ref,json=connectionRef,proto3,oneof" json:"connection_ref,omitempty"`
+	ContextDir    *string                `protobuf:"bytes,2,opt,name=context_dir,json=contextDir,proto3,oneof" json:"context_dir,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SourceBinding) Reset() {
+	*x = SourceBinding{}
+	mi := &file_nested_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SourceBinding) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SourceBinding) ProtoMessage() {}
+
+func (x *SourceBinding) ProtoReflect() protoreflect.Message {
+	mi := &file_nested_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SourceBinding.ProtoReflect.Descriptor instead.
+func (*SourceBinding) Descriptor() ([]byte, []int) {
+	return file_nested_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SourceBinding) GetConnectionRef() string {
+	if x != nil && x.ConnectionRef != nil {
+		return *x.ConnectionRef
+	}
+	return ""
+}
+
+func (x *SourceBinding) GetContextDir() string {
+	if x != nil && x.ContextDir != nil {
+		return *x.ContextDir
+	}
+	return ""
+}
+
+type TargetBinding struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Environment   *string                `protobuf:"bytes,1,opt,name=environment,proto3,oneof" json:"environment,omitempty"`
+	RepoUrl       *string                `protobuf:"bytes,2,opt,name=repo_url,json=repoUrl,proto3,oneof" json:"repo_url,omitempty"`
+	AutoSync      *bool                  `protobuf:"varint,3,opt,name=auto_sync,json=autoSync,proto3,oneof" json:"auto_sync,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TargetBinding) Reset() {
+	*x = TargetBinding{}
+	mi := &file_nested_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TargetBinding) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TargetBinding) ProtoMessage() {}
+
+func (x *TargetBinding) ProtoReflect() protoreflect.Message {
+	mi := &file_nested_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TargetBinding.ProtoReflect.Descriptor instead.
+func (*TargetBinding) Descriptor() ([]byte, []int) {
+	return file_nested_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *TargetBinding) GetEnvironment() string {
+	if x != nil && x.Environment != nil {
+		return *x.Environment
+	}
+	return ""
+}
+
+func (x *TargetBinding) GetRepoUrl() string {
+	if x != nil && x.RepoUrl != nil {
+		return *x.RepoUrl
+	}
+	return ""
+}
+
+func (x *TargetBinding) GetAutoSync() bool {
+	if x != nil && x.AutoSync != nil {
+		return *x.AutoSync
+	}
+	return false
+}
+
+type FixtureCondition struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Type               string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	Status             FixtureConditionStatus `protobuf:"varint,2,opt,name=status,proto3,enum=servora.mapper.testdata.v1.FixtureConditionStatus" json:"status,omitempty"`
+	Reason             string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	Message            string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	LastTransitionTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=last_transition_time,json=lastTransitionTime,proto3" json:"last_transition_time,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *FixtureCondition) Reset() {
+	*x = FixtureCondition{}
+	mi := &file_nested_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FixtureCondition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FixtureCondition) ProtoMessage() {}
+
+func (x *FixtureCondition) ProtoReflect() protoreflect.Message {
+	mi := &file_nested_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FixtureCondition.ProtoReflect.Descriptor instead.
+func (*FixtureCondition) Descriptor() ([]byte, []int) {
+	return file_nested_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *FixtureCondition) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *FixtureCondition) GetStatus() FixtureConditionStatus {
+	if x != nil {
+		return x.Status
+	}
+	return FixtureConditionStatus_FIXTURE_CONDITION_STATUS_UNSPECIFIED
+}
+
+func (x *FixtureCondition) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *FixtureCondition) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *FixtureCondition) GetLastTransitionTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastTransitionTime
+	}
+	return nil
+}
+
+type DeliveryFixture struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	Name               string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Uid                string                 `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	DisplayName        *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3,oneof" json:"display_name,omitempty"`
+	Source             *SourceBinding         `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	Targets            []*TargetBinding       `protobuf:"bytes,5,rep,name=targets,proto3" json:"targets,omitempty"`
+	Generation         int64                  `protobuf:"varint,6,opt,name=generation,proto3" json:"generation,omitempty"`
+	ObservedGeneration int64                  `protobuf:"varint,7,opt,name=observed_generation,json=observedGeneration,proto3" json:"observed_generation,omitempty"`
+	Reconciling        bool                   `protobuf:"varint,8,opt,name=reconciling,proto3" json:"reconciling,omitempty"`
+	Conditions         []*FixtureCondition    `protobuf:"bytes,9,rep,name=conditions,proto3" json:"conditions,omitempty"`
+	CreateTime         *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	Etag               string                 `protobuf:"bytes,11,opt,name=etag,proto3" json:"etag,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *DeliveryFixture) Reset() {
+	*x = DeliveryFixture{}
+	mi := &file_nested_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeliveryFixture) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeliveryFixture) ProtoMessage() {}
+
+func (x *DeliveryFixture) ProtoReflect() protoreflect.Message {
+	mi := &file_nested_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeliveryFixture.ProtoReflect.Descriptor instead.
+func (*DeliveryFixture) Descriptor() ([]byte, []int) {
+	return file_nested_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *DeliveryFixture) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DeliveryFixture) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
+func (x *DeliveryFixture) GetDisplayName() string {
+	if x != nil && x.DisplayName != nil {
+		return *x.DisplayName
+	}
+	return ""
+}
+
+func (x *DeliveryFixture) GetSource() *SourceBinding {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *DeliveryFixture) GetTargets() []*TargetBinding {
+	if x != nil {
+		return x.Targets
+	}
+	return nil
+}
+
+func (x *DeliveryFixture) GetGeneration() int64 {
+	if x != nil {
+		return x.Generation
+	}
+	return 0
+}
+
+func (x *DeliveryFixture) GetObservedGeneration() int64 {
+	if x != nil {
+		return x.ObservedGeneration
+	}
+	return 0
+}
+
+func (x *DeliveryFixture) GetReconciling() bool {
+	if x != nil {
+		return x.Reconciling
+	}
+	return false
+}
+
+func (x *DeliveryFixture) GetConditions() []*FixtureCondition {
+	if x != nil {
+		return x.Conditions
+	}
+	return nil
+}
+
+func (x *DeliveryFixture) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+func (x *DeliveryFixture) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
 var File_nested_proto protoreflect.FileDescriptor
 
 const file_nested_proto_rawDesc = "" +
@@ -760,7 +1124,47 @@ const file_nested_proto_rawDesc = "" +
 	"createTime:L\xeaAI\n" +
 	"$mappertest.servora.dev/ClientFixture\x12\x10clients/{client}*\aclients2\x06clientB\x1d\n" +
 	"\x1b_token_endpoint_auth_methodB\x10\n" +
-	"\x0e_owner_user_id*\x96\x01\n" +
+	"\x0e_owner_user_id\"\x90\x01\n" +
+	"\rSourceBinding\x120\n" +
+	"\x0econnection_ref\x18\x01 \x01(\tB\x04\xe2A\x01\x02H\x00R\rconnectionRef\x88\x01\x01\x12*\n" +
+	"\vcontext_dir\x18\x02 \x01(\tB\x04\xe2A\x01\x01H\x01R\n" +
+	"contextDir\x88\x01\x01B\x11\n" +
+	"\x0f_connection_refB\x0e\n" +
+	"\f_context_dir\"\xb5\x01\n" +
+	"\rTargetBinding\x12+\n" +
+	"\venvironment\x18\x01 \x01(\tB\x04\xe2A\x01\x02H\x00R\venvironment\x88\x01\x01\x12$\n" +
+	"\brepo_url\x18\x02 \x01(\tB\x04\xe2A\x01\x02H\x01R\arepoUrl\x88\x01\x01\x12&\n" +
+	"\tauto_sync\x18\x03 \x01(\bB\x04\xe2A\x01\x01H\x02R\bautoSync\x88\x01\x01B\x0e\n" +
+	"\f_environmentB\v\n" +
+	"\t_repo_urlB\f\n" +
+	"\n" +
+	"_auto_sync\"\x90\x02\n" +
+	"\x10FixtureCondition\x12\x18\n" +
+	"\x04type\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x04type\x12P\n" +
+	"\x06status\x18\x02 \x01(\x0e22.servora.mapper.testdata.v1.FixtureConditionStatusB\x04\xe2A\x01\x03R\x06status\x12\x1c\n" +
+	"\x06reason\x18\x03 \x01(\tB\x04\xe2A\x01\x03R\x06reason\x12\x1e\n" +
+	"\amessage\x18\x04 \x01(\tB\x04\xe2A\x01\x03R\amessage\x12R\n" +
+	"\x14last_transition_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x12lastTransitionTime\"\xc0\x05\n" +
+	"\x0fDeliveryFixture\x12\x18\n" +
+	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\bR\x04name\x12\x16\n" +
+	"\x03uid\x18\x02 \x01(\tB\x04\xe2A\x01\x03R\x03uid\x12,\n" +
+	"\fdisplay_name\x18\x03 \x01(\tB\x04\xe2A\x01\x01H\x00R\vdisplayName\x88\x01\x01\x12G\n" +
+	"\x06source\x18\x04 \x01(\v2).servora.mapper.testdata.v1.SourceBindingB\x04\xe2A\x01\x01R\x06source\x12I\n" +
+	"\atargets\x18\x05 \x03(\v2).servora.mapper.testdata.v1.TargetBindingB\x04\xe2A\x01\x01R\atargets\x12$\n" +
+	"\n" +
+	"generation\x18\x06 \x01(\x03B\x04\xe2A\x01\x03R\n" +
+	"generation\x125\n" +
+	"\x13observed_generation\x18\a \x01(\x03B\x04\xe2A\x01\x03R\x12observedGeneration\x12&\n" +
+	"\vreconciling\x18\b \x01(\bB\x04\xe2A\x01\x03R\vreconciling\x12R\n" +
+	"\n" +
+	"conditions\x18\t \x03(\v2,.servora.mapper.testdata.v1.FixtureConditionB\x04\xe2A\x01\x03R\n" +
+	"conditions\x12A\n" +
+	"\vcreate_time\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
+	"createTime\x12\x12\n" +
+	"\x04etag\x18\v \x01(\tR\x04etag:x\xeaAu\n" +
+	"&mappertest.servora.dev/DeliveryFixture\x12(projects/{project}/deliveries/{delivery}*\x10deliveryFixtures2\x0fdeliveryFixtureB\x0f\n" +
+	"\r_display_name*\x96\x01\n" +
 	"\rAccountStatus\x12\x1e\n" +
 	"\x1aACCOUNT_STATUS_UNSPECIFIED\x10\x00\x12-\n" +
 	")ACCOUNT_STATUS_PENDING_EMAIL_VERIFICATION\x10\x01\x12\x19\n" +
@@ -771,7 +1175,12 @@ const file_nested_proto_rawDesc = "" +
 	"\x14APPLICATION_TYPE_WEB\x10\x01*j\n" +
 	"\x17TokenEndpointAuthMethod\x12*\n" +
 	"&TOKEN_ENDPOINT_AUTH_METHOD_UNSPECIFIED\x10\x00\x12#\n" +
-	"\x1fTOKEN_ENDPOINT_AUTH_METHOD_NONE\x10\x01BGZEgithub.com/Servora-Kit/servora/crud/mapper/testdata/nestedpb;nestedpbb\x06proto3"
+	"\x1fTOKEN_ENDPOINT_AUTH_METHOD_NONE\x10\x01*\xaf\x01\n" +
+	"\x16FixtureConditionStatus\x12(\n" +
+	"$FIXTURE_CONDITION_STATUS_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dFIXTURE_CONDITION_STATUS_TRUE\x10\x01\x12\"\n" +
+	"\x1eFIXTURE_CONDITION_STATUS_FALSE\x10\x02\x12$\n" +
+	" FIXTURE_CONDITION_STATUS_UNKNOWN\x10\x03BGZEgithub.com/Servora-Kit/servora/crud/mapper/testdata/nestedpb;nestedpbb\x06proto3"
 
 var (
 	file_nested_proto_rawDescOnce sync.Once
@@ -785,42 +1194,53 @@ func file_nested_proto_rawDescGZIP() []byte {
 	return file_nested_proto_rawDescData
 }
 
-var file_nested_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_nested_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_nested_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_nested_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_nested_proto_goTypes = []any{
 	(AccountStatus)(0),            // 0: servora.mapper.testdata.v1.AccountStatus
 	(ApplicationType)(0),          // 1: servora.mapper.testdata.v1.ApplicationType
 	(TokenEndpointAuthMethod)(0),  // 2: servora.mapper.testdata.v1.TokenEndpointAuthMethod
-	(*Address)(nil),               // 3: servora.mapper.testdata.v1.Address
-	(*Profile)(nil),               // 4: servora.mapper.testdata.v1.Profile
-	(*TagItem)(nil),               // 5: servora.mapper.testdata.v1.TagItem
-	(*Account)(nil),               // 6: servora.mapper.testdata.v1.Account
-	(*Category)(nil),              // 7: servora.mapper.testdata.v1.Category
-	(*AuthorSummary)(nil),         // 8: servora.mapper.testdata.v1.AuthorSummary
-	(*Article)(nil),               // 9: servora.mapper.testdata.v1.Article
-	(*ClientFixture)(nil),         // 10: servora.mapper.testdata.v1.ClientFixture
-	nil,                           // 11: servora.mapper.testdata.v1.Account.LabelsEntry
-	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(FixtureConditionStatus)(0),   // 3: servora.mapper.testdata.v1.FixtureConditionStatus
+	(*Address)(nil),               // 4: servora.mapper.testdata.v1.Address
+	(*Profile)(nil),               // 5: servora.mapper.testdata.v1.Profile
+	(*TagItem)(nil),               // 6: servora.mapper.testdata.v1.TagItem
+	(*Account)(nil),               // 7: servora.mapper.testdata.v1.Account
+	(*Category)(nil),              // 8: servora.mapper.testdata.v1.Category
+	(*AuthorSummary)(nil),         // 9: servora.mapper.testdata.v1.AuthorSummary
+	(*Article)(nil),               // 10: servora.mapper.testdata.v1.Article
+	(*ClientFixture)(nil),         // 11: servora.mapper.testdata.v1.ClientFixture
+	(*SourceBinding)(nil),         // 12: servora.mapper.testdata.v1.SourceBinding
+	(*TargetBinding)(nil),         // 13: servora.mapper.testdata.v1.TargetBinding
+	(*FixtureCondition)(nil),      // 14: servora.mapper.testdata.v1.FixtureCondition
+	(*DeliveryFixture)(nil),       // 15: servora.mapper.testdata.v1.DeliveryFixture
+	nil,                           // 16: servora.mapper.testdata.v1.Account.LabelsEntry
+	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
 }
 var file_nested_proto_depIdxs = []int32{
-	12, // 0: servora.mapper.testdata.v1.Profile.verified_time:type_name -> google.protobuf.Timestamp
-	3,  // 1: servora.mapper.testdata.v1.Profile.address:type_name -> servora.mapper.testdata.v1.Address
-	4,  // 2: servora.mapper.testdata.v1.Account.profile:type_name -> servora.mapper.testdata.v1.Profile
-	5,  // 3: servora.mapper.testdata.v1.Account.items:type_name -> servora.mapper.testdata.v1.TagItem
-	11, // 4: servora.mapper.testdata.v1.Account.labels:type_name -> servora.mapper.testdata.v1.Account.LabelsEntry
-	12, // 5: servora.mapper.testdata.v1.Account.create_time:type_name -> google.protobuf.Timestamp
-	7,  // 6: servora.mapper.testdata.v1.Article.category_detail:type_name -> servora.mapper.testdata.v1.Category
-	8,  // 7: servora.mapper.testdata.v1.Article.owner:type_name -> servora.mapper.testdata.v1.AuthorSummary
+	17, // 0: servora.mapper.testdata.v1.Profile.verified_time:type_name -> google.protobuf.Timestamp
+	4,  // 1: servora.mapper.testdata.v1.Profile.address:type_name -> servora.mapper.testdata.v1.Address
+	5,  // 2: servora.mapper.testdata.v1.Account.profile:type_name -> servora.mapper.testdata.v1.Profile
+	6,  // 3: servora.mapper.testdata.v1.Account.items:type_name -> servora.mapper.testdata.v1.TagItem
+	16, // 4: servora.mapper.testdata.v1.Account.labels:type_name -> servora.mapper.testdata.v1.Account.LabelsEntry
+	17, // 5: servora.mapper.testdata.v1.Account.create_time:type_name -> google.protobuf.Timestamp
+	8,  // 6: servora.mapper.testdata.v1.Article.category_detail:type_name -> servora.mapper.testdata.v1.Category
+	9,  // 7: servora.mapper.testdata.v1.Article.owner:type_name -> servora.mapper.testdata.v1.AuthorSummary
 	0,  // 8: servora.mapper.testdata.v1.ClientFixture.status:type_name -> servora.mapper.testdata.v1.AccountStatus
 	1,  // 9: servora.mapper.testdata.v1.ClientFixture.application_type:type_name -> servora.mapper.testdata.v1.ApplicationType
 	2,  // 10: servora.mapper.testdata.v1.ClientFixture.token_endpoint_auth_method:type_name -> servora.mapper.testdata.v1.TokenEndpointAuthMethod
-	12, // 11: servora.mapper.testdata.v1.ClientFixture.create_time:type_name -> google.protobuf.Timestamp
-	5,  // 12: servora.mapper.testdata.v1.Account.LabelsEntry.value:type_name -> servora.mapper.testdata.v1.TagItem
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	17, // 11: servora.mapper.testdata.v1.ClientFixture.create_time:type_name -> google.protobuf.Timestamp
+	3,  // 12: servora.mapper.testdata.v1.FixtureCondition.status:type_name -> servora.mapper.testdata.v1.FixtureConditionStatus
+	17, // 13: servora.mapper.testdata.v1.FixtureCondition.last_transition_time:type_name -> google.protobuf.Timestamp
+	12, // 14: servora.mapper.testdata.v1.DeliveryFixture.source:type_name -> servora.mapper.testdata.v1.SourceBinding
+	13, // 15: servora.mapper.testdata.v1.DeliveryFixture.targets:type_name -> servora.mapper.testdata.v1.TargetBinding
+	14, // 16: servora.mapper.testdata.v1.DeliveryFixture.conditions:type_name -> servora.mapper.testdata.v1.FixtureCondition
+	17, // 17: servora.mapper.testdata.v1.DeliveryFixture.create_time:type_name -> google.protobuf.Timestamp
+	6,  // 18: servora.mapper.testdata.v1.Account.LabelsEntry.value:type_name -> servora.mapper.testdata.v1.TagItem
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_nested_proto_init() }
@@ -836,13 +1256,16 @@ func file_nested_proto_init() {
 	file_nested_proto_msgTypes[5].OneofWrappers = []any{}
 	file_nested_proto_msgTypes[6].OneofWrappers = []any{}
 	file_nested_proto_msgTypes[7].OneofWrappers = []any{}
+	file_nested_proto_msgTypes[8].OneofWrappers = []any{}
+	file_nested_proto_msgTypes[9].OneofWrappers = []any{}
+	file_nested_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_nested_proto_rawDesc), len(file_nested_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   9,
+			NumEnums:      4,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -340,13 +340,14 @@ func WithExpectedEtag(etag string) UpdateOption {
 
 // PreparedUpdate contains filtered mutable values, a leaf WriteMask, immutable comparisons and update controls.
 type PreparedUpdate[R proto.Message] struct {
-	resource     R
-	writeMask    *fieldmaskpb.FieldMask
-	writeSet     map[string]struct{}
-	comparisons  []immutableComparisonPlan
-	expected     R
-	etag         string
-	allowMissing bool
+	resource           R
+	writeMask          *fieldmaskpb.FieldMask
+	writeSet           map[string]struct{}
+	clearedSubmessages map[string]struct{}
+	comparisons        []immutableComparisonPlan
+	expected           R
+	etag               string
+	allowMissing       bool
 }
 
 // Resource returns the filtered resource containing only mutable values selected by WriteMask.
@@ -357,13 +358,75 @@ func (prepared PreparedUpdate[R]) WriteMask() *fieldmaskpb.FieldMask {
 	return prepared.writeMask
 }
 
-// Has reports whether the generated leaf field path is selected in WriteMask.
+// Has reports whether the generated field path or any of its descendants is selected in WriteMask.
 func (prepared PreparedUpdate[R]) Has(field FieldPath) bool {
 	if field == nil {
 		return false
 	}
-	_, ok := prepared.writeSet[field.String()]
-	return ok
+	target := field.String()
+	if _, ok := prepared.writeSet[target]; ok {
+		return true
+	}
+	if _, ok := prepared.clearedSubmessages[target]; ok {
+		return true
+	}
+	prefix := target + "."
+	for _, path := range prepared.writeMask.GetPaths() {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsCleared reports whether the selected field or an enclosing optional submessage is cleared by this update.
+func (prepared PreparedUpdate[R]) IsCleared(field FieldPath) bool {
+	if field == nil || !prepared.Has(field) {
+		return false
+	}
+	target := field.String()
+	if _, ok := prepared.clearedSubmessages[target]; ok {
+		return true
+	}
+	for cleared := range prepared.clearedSubmessages {
+		if strings.HasPrefix(target, cleared+".") {
+			return true
+		}
+	}
+	return !pathPresent(prepared.resource.ProtoReflect(), target, false)
+}
+
+// ApplyTo validates immutable intents against current, clones current, and merges WriteMask selections from Resource().
+func (prepared PreparedUpdate[R]) ApplyTo(current R) (R, error) {
+	var zero R
+	if !protoMessageValid(current) {
+		return zero, InternalError("resource", "current resource is nil")
+	}
+	if err := prepared.ValidateImmutable(current); err != nil {
+		return zero, err
+	}
+	merged := cloneResource(current)
+	dstRoot := merged.ProtoReflect()
+	srcRoot := prepared.resource.ProtoReflect()
+
+	if len(prepared.clearedSubmessages) > 0 {
+		clearedPaths := make([]string, 0, len(prepared.clearedSubmessages))
+		for path := range prepared.clearedSubmessages {
+			clearedPaths = append(clearedPaths, path)
+		}
+		sort.Strings(clearedPaths)
+		for _, path := range clearedPaths {
+			clearPath(dstRoot, path)
+		}
+	}
+
+	for _, leafPath := range prepared.writeMask.GetPaths() {
+		if isUnderClearedSubmessage(leafPath, prepared.clearedSubmessages) {
+			continue
+		}
+		applyLeafPath(dstRoot, srcRoot, leafPath)
+	}
+	return merged, nil
 }
 
 // Etag returns the expected concurrency control etag.
@@ -423,6 +486,7 @@ func (p *ResourcePlan[R]) PrepareUpdate(
 	}
 
 	writeSet := make(map[string]struct{})
+	clearedSubmessages := make(map[string]struct{})
 	comparisons := make([]immutableComparisonPlan, 0)
 	if wildcard {
 		fields := p.descriptor.Fields()
@@ -433,7 +497,9 @@ func (p *ResourcePlan[R]) PrepareUpdate(
 				string(field.Name()),
 				field,
 				false,
+				false,
 				writeSet,
+				clearedSubmessages,
 				&comparisons,
 			); err != nil {
 				return PreparedUpdate[R]{}, err
@@ -442,7 +508,16 @@ func (p *ResourcePlan[R]) PrepareUpdate(
 	} else {
 		for _, path := range normalizedPaths {
 			field := p.fields[path].descriptor
-			if err := p.collectUpdateSelection(request, path, field, true, writeSet, &comparisons); err != nil {
+			if err := p.collectUpdateSelection(
+				request,
+				path,
+				field,
+				true,
+				false,
+				writeSet,
+				clearedSubmessages,
+				&comparisons,
+			); err != nil {
 				return PreparedUpdate[R]{}, err
 			}
 		}
@@ -457,19 +532,20 @@ func (p *ResourcePlan[R]) PrepareUpdate(
 		return comparisons[left].path < comparisons[right].path
 	})
 	filtered := cloneResource(resource)
-	p.filterUpdateResource(filtered.ProtoReflect(), writeSet)
+	p.filterUpdateResource(filtered.ProtoReflect(), writeSet, clearedSubmessages)
 	var expected R
 	if len(comparisons) > 0 {
 		expected = cloneResource(resource)
 	}
 	return PreparedUpdate[R]{
-		resource:     filtered,
-		writeMask:    &fieldmaskpb.FieldMask{Paths: writePaths},
-		writeSet:     writeSet,
-		comparisons:  comparisons,
-		expected:     expected,
-		etag:         cfg.etag,
-		allowMissing: cfg.allowMissing,
+		resource:           filtered,
+		writeMask:          &fieldmaskpb.FieldMask{Paths: writePaths},
+		writeSet:           writeSet,
+		clearedSubmessages: clearedSubmessages,
+		comparisons:        comparisons,
+		expected:           expected,
+		etag:               cfg.etag,
+		allowMissing:       cfg.allowMissing,
 	}, nil
 }
 
@@ -612,7 +688,9 @@ func (p *ResourcePlan[R]) collectUpdateSelection(
 	path string,
 	field protoreflect.FieldDescriptor,
 	direct bool,
+	ancestorCleared bool,
 	writeSet map[string]struct{},
+	clearedSubmessages map[string]struct{},
 	comparisons *[]immutableComparisonPlan,
 ) error {
 	classification := p.classifyLifecycle(path)
@@ -629,15 +707,29 @@ func (p *ResourcePlan[R]) collectUpdateSelection(
 		}
 		return nil
 	}
-	if descriptorHasBehavior(field, annotations.FieldBehavior_REQUIRED) && !pathTruthy(request, path) {
+	if !ancestorCleared && descriptorHasBehavior(field, annotations.FieldBehavior_REQUIRED) && !pathTruthy(request, path) {
 		return InvalidFieldValue(path, "REQUIRED field must be present and truthy")
 	}
 	if shouldTraverse(field) {
+		childAncestorCleared := ancestorCleared
+		if !childAncestorCleared && !submessageHasValue(request, path) {
+			childAncestorCleared = true
+			clearedSubmessages[path] = struct{}{}
+		}
 		children := field.Message().Fields()
 		for index := range children.Len() {
 			child := children.Get(index)
 			childPath := path + "." + string(child.Name())
-			if err := p.collectUpdateSelection(request, childPath, child, false, writeSet, comparisons); err != nil {
+			if err := p.collectUpdateSelection(
+				request,
+				childPath,
+				child,
+				false,
+				childAncestorCleared,
+				writeSet,
+				clearedSubmessages,
+				comparisons,
+			); err != nil {
 				return err
 			}
 		}
@@ -723,7 +815,14 @@ func (p *ResourcePlan[R]) clearCreateSystemFields(
 	}
 }
 
-func (p *ResourcePlan[R]) filterUpdateResource(message protoreflect.Message, writeSet map[string]struct{}) {
+func (p *ResourcePlan[R]) filterUpdateResource(
+	message protoreflect.Message,
+	writeSet map[string]struct{},
+	clearedSubmessages map[string]struct{},
+) {
+	for path := range clearedSubmessages {
+		clearPath(message, path)
+	}
 	for path, field := range p.fields {
 		classification := p.classifyLifecycle(path)
 		if shouldTraverse(field.descriptor) && !classification.system && !classification.immutable {
@@ -1004,6 +1103,131 @@ func clearPath(message protoreflect.Message, path string) {
 			return
 		}
 		message = message.Mutable(field).Message()
+	}
+}
+
+func submessageHasValue(message protoreflect.Message, path string) bool {
+	parts := strings.Split(path, ".")
+	for _, segment := range parts {
+		field := message.Descriptor().Fields().ByName(protoreflect.Name(segment))
+		if field == nil || !message.Has(field) {
+			return false
+		}
+		message = message.Get(field).Message()
+	}
+	return true
+}
+
+func isUnderClearedSubmessage(leafPath string, cleared map[string]struct{}) bool {
+	for prefix := range cleared {
+		if strings.HasPrefix(leafPath, prefix+".") {
+			return true
+		}
+	}
+	return false
+}
+
+func applyLeafPath(dstRoot, srcRoot protoreflect.Message, leafPath string) {
+	parts := strings.Split(leafPath, ".")
+	src := srcRoot
+	srcPresent := true
+	hasRealOneofAncestor := false
+	var leafField protoreflect.FieldDescriptor
+	for index, segment := range parts {
+		field := src.Descriptor().Fields().ByName(protoreflect.Name(segment))
+		if field == nil {
+			return
+		}
+		if index == len(parts)-1 {
+			leafField = field
+			break
+		}
+		if !src.Has(field) {
+			srcPresent = false
+			break
+		}
+		if oneof := field.ContainingOneof(); oneof != nil && !oneof.IsSynthetic() {
+			hasRealOneofAncestor = true
+		}
+		src = src.Get(field).Message()
+	}
+
+	if leafField == nil {
+		leafField = fieldAtPath(dstRoot.Descriptor(), leafPath)
+		if leafField == nil {
+			return
+		}
+	}
+
+	hasValue := srcPresent && leafHasCopyableValue(src, leafField)
+	if !hasValue {
+		if srcPresent && hasRealOneofAncestor {
+			dst := dstRoot
+			for index := range len(parts) - 1 {
+				field := dst.Descriptor().Fields().ByName(protoreflect.Name(parts[index]))
+				if field == nil {
+					return
+				}
+				dst = dst.Mutable(field).Message()
+			}
+			dst.Clear(leafField)
+			return
+		}
+		clearPath(dstRoot, leafPath)
+		return
+	}
+
+	dst := dstRoot
+	for index := range len(parts) - 1 {
+		field := dst.Descriptor().Fields().ByName(protoreflect.Name(parts[index]))
+		if field == nil {
+			return
+		}
+		dst = dst.Mutable(field).Message()
+	}
+
+	switch {
+	case leafField.IsList():
+		dst.Clear(leafField)
+		srcList := src.Get(leafField).List()
+		dstList := dst.Mutable(leafField).List()
+		for idx := range srcList.Len() {
+			dstList.Append(cloneSingularFieldValue(leafField, srcList.Get(idx)))
+		}
+	case leafField.IsMap():
+		dst.Clear(leafField)
+		srcMap := src.Get(leafField).Map()
+		dstMap := dst.Mutable(leafField).Map()
+		srcMap.Range(func(key protoreflect.MapKey, val protoreflect.Value) bool {
+			dstMap.Set(key, cloneSingularFieldValue(leafField.MapValue(), val))
+			return true
+		})
+	default:
+		dst.Set(leafField, cloneSingularFieldValue(leafField, src.Get(leafField)))
+	}
+}
+
+func leafHasCopyableValue(message protoreflect.Message, field protoreflect.FieldDescriptor) bool {
+	if field.IsList() {
+		return message.Get(field).List().Len() > 0
+	}
+	if field.IsMap() {
+		return message.Get(field).Map().Len() > 0
+	}
+	if field.HasPresence() {
+		return message.Has(field)
+	}
+	return isImplicitlySelected(message, field)
+}
+
+func cloneSingularFieldValue(field protoreflect.FieldDescriptor, val protoreflect.Value) protoreflect.Value {
+	switch field.Kind() {
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		return protoreflect.ValueOfMessage(proto.Clone(val.Message().Interface()).ProtoReflect())
+	case protoreflect.BytesKind:
+		return protoreflect.ValueOfBytes(slices.Clone(val.Bytes()))
+	default:
+		return val
 	}
 }
 
