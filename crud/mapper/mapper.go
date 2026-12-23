@@ -181,11 +181,11 @@ type sourcePathStep struct {
 }
 
 type sourceFieldPath struct {
-	raw        string
-	topLevel   string
-	steps      []sourcePathStep
-	leafType   reflect.Type
-	isDotted   bool
+	raw      string
+	topLevel string
+	steps    []sourcePathStep
+	leafType reflect.Type
+	isDotted bool
 }
 
 type nestedFieldProjection struct {

@@ -38,17 +38,17 @@ type rawToCursorConverter func(any) (any, error)
 
 // Binding maps one generated resource field path to one ClickHouse column.
 type Binding struct {
-	path          string
-	descriptor    protoreflect.FieldDescriptor
-	column        string
-	filter        bool
-	order         bool
-	nullable      bool
-	profileID     string
-	queryConv     queryConverter
-	cursorToSQL   cursorToSQLConverter
-	rawToCursor   rawToCursorConverter
-	err           error
+	path        string
+	descriptor  protoreflect.FieldDescriptor
+	column      string
+	filter      bool
+	order       bool
+	nullable    bool
+	profileID   string
+	queryConv   queryConverter
+	cursorToSQL cursorToSQLConverter
+	rawToCursor rawToCursorConverter
+	err         error
 }
 
 // Bind maps one generated resource field path to a ClickHouse column name.
