@@ -205,13 +205,15 @@ func (x *{{ $msg.Name }}) RedactFields() {
 		x.{{ $field.Name }} = {{ $field.RedactionValue }}
 			{{- end }}
 		{{- else if $field.IsOptional }}
-		{{- if eq $field.FieldGoType "string" }}
-		value := {{ $field.RedactionValue }}
-		x.{{ $field.Name }} = &value
-		{{- else }}
-		value := {{ $field.FieldGoType }}({{ $field.RedactionValue }})
-		x.{{ $field.Name }} = &value
-		{{- end }}
+		{
+			{{- if eq $field.FieldGoType "string" }}
+			value := {{ $field.RedactionValue }}
+			x.{{ $field.Name }} = &value
+			{{- else }}
+			value := {{ $field.FieldGoType }}({{ $field.RedactionValue }})
+			x.{{ $field.Name }} = &value
+			{{- end }}
+		}
 		{{- else }}
 		x.{{ $field.Name }} = {{ $field.RedactionValue }}
 		{{- end }}
