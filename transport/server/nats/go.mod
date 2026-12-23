@@ -5,8 +5,8 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Servora-Kit/servora v0.19.1
-	github.com/Servora-Kit/servora/infra/nats v0.19.1
+	github.com/Servora-Kit/servora v0.20.0
+	github.com/Servora-Kit/servora/infra/nats v0.20.0
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.56.0

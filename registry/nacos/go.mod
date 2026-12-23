@@ -5,8 +5,8 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Servora-Kit/servora v0.19.1
-	github.com/Servora-Kit/servora/infra/nacos v0.19.1
+	github.com/Servora-Kit/servora v0.20.0
+	github.com/Servora-Kit/servora/infra/nacos v0.20.0
 	github.com/go-kratos/kratos/contrib/registry/nacos/v3 v3.0.0-20261123032133-56cfd65deee9
 	github.com/go-kratos/kratos/v3 v3.0.0
 	github.com/nacos-group/nacos-sdk-go/v2 v2.3.6

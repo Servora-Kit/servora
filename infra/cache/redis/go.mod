@@ -5,8 +5,8 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Servora-Kit/servora v0.19.1
-	github.com/Servora-Kit/servora/infra/redis v0.19.1
+	github.com/Servora-Kit/servora v0.20.0
+	github.com/Servora-Kit/servora/infra/redis v0.20.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/stretchr/testify v1.12.1
 )

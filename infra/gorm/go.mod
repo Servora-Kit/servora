@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/Servora-Kit/servora v0.19.1
+	github.com/Servora-Kit/servora v0.20.0
 	github.com/mattn/go-sqlite3 v1.14.53
 	google.golang.org/protobuf v1.36.12
 	gorm.io/gorm v1.31.2

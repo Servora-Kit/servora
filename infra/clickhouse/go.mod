@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.52.0
-	github.com/Servora-Kit/servora v0.19.1
+	github.com/Servora-Kit/servora v0.20.0
 	google.golang.org/protobuf v1.36.12
 )
 
