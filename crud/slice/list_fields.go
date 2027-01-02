@@ -13,6 +13,7 @@ import (
 	"time"
 
 	corecrud "github.com/Servora-Kit/servora/crud"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -93,6 +94,133 @@ func Bind[T any, V any](path FieldPath, extract func(T) V) Binding[T] {
 	b.nullable = defaultNullable
 	b.extract = ext
 	return b
+}
+
+// BindProto maps a generated FieldPath directly onto a proto.Message element type via protoreflect,
+// eliminating manual getter closures when filtering or sorting slices of generated protobuf messages.
+func BindProto[T proto.Message](path FieldPath) Binding[T] {
+	b := Binding[T]{
+		path:       fieldPathString(path),
+		descriptor: fieldPathDescriptor(path),
+	}
+	if b.path == "" || b.descriptor == nil {
+		b.err = errors.New("slicecrud: field path is nil or has no descriptor")
+		return b
+	}
+	if b.descriptor.IsMap() {
+		b.err = fmt.Errorf("slicecrud: map field %q is not supported", b.path)
+		return b
+	}
+
+	steps, err := resolveProtoFieldSteps[T](b.path, b.descriptor)
+	if err != nil {
+		b.err = fmt.Errorf("slicecrud: field %q: %w", b.path, err)
+		return b
+	}
+	leaf := steps[len(steps)-1]
+
+	if leaf.IsList() {
+		b.isList = true
+		ext, listErr := compileProtoListExtractor[T](steps)
+		if listErr != nil {
+			b.err = fmt.Errorf("slicecrud: field %q: %w", b.path, listErr)
+			return b
+		}
+		b.extract = ext
+		return b
+	}
+
+	lt, err := logicalTypeForDescriptor(leaf)
+	if err != nil {
+		b.err = fmt.Errorf("slicecrud: field %q: %w", b.path, err)
+		return b
+	}
+	b.logicalType = lt
+	b.profileID = defaultComparisonProfile(lt)
+	b.nullable = len(steps) > 1 || leaf.HasPresence()
+	b.extract = compileProtoSingularExtractor[T](lt, steps)
+	return b
+}
+
+// FilterProtoFields binds one or more proto.Message fields for AIP-160 filtering.
+func FilterProtoFields[T proto.Message](paths ...FieldPath) ListFieldsOption[T] {
+	return bindProtoBatch[T](true, false, paths...)
+}
+
+// OrderProtoFields binds one or more proto.Message fields for ordering and pagination.
+func OrderProtoFields[T proto.Message](paths ...FieldPath) ListFieldsOption[T] {
+	return bindProtoBatch[T](false, true, paths...)
+}
+
+// FilterOrderProtoFields binds one or more proto.Message fields for both AIP-160 filtering and ordering.
+func FilterOrderProtoFields[T proto.Message](paths ...FieldPath) ListFieldsOption[T] {
+	return bindProtoBatch[T](true, true, paths...)
+}
+
+func bindProtoBatch[T proto.Message](filter, order bool, paths ...FieldPath) ListFieldsOption[T] {
+	return listFieldsOptionFunc[T](func(builder *listFieldsBuilder[T]) error {
+		if len(paths) == 0 {
+			return errors.New("slicecrud: proto field batch must contain at least one path")
+		}
+		for _, p := range paths {
+			b := BindProto[T](p)
+			if filter {
+				b = b.Filter()
+			}
+			if order {
+				b = b.Order()
+			}
+			if err := b.apply(builder); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ProtoCursorKey appends a deterministic tie-breaker cursor key extracted directly from a proto.Message field.
+func ProtoCursorKey[T proto.Message](path FieldPath, direction corecrud.OrderDirection) ListFieldsOption[T] {
+	return listFieldsOptionFunc[T](func(b *listFieldsBuilder[T]) error {
+		key := fieldPathString(path)
+		desc := fieldPathDescriptor(path)
+		if key == "" || desc == nil {
+			return errors.New("slicecrud: proto cursor key path is nil or has no descriptor")
+		}
+		if desc.IsList() || desc.IsMap() {
+			return fmt.Errorf("slicecrud: proto cursor key %q must be a singular scalar field", key)
+		}
+		steps, err := resolveProtoFieldSteps[T](key, desc)
+		if err != nil {
+			return fmt.Errorf("slicecrud: proto cursor key %q: %w", key, err)
+		}
+		lt, err := logicalTypeForDescriptor(desc)
+		if err != nil {
+			return fmt.Errorf("slicecrud: proto cursor key %q: %w", key, err)
+		}
+		switch lt {
+		case corecrud.LogicalString, corecrud.LogicalInt32, corecrud.LogicalInt64, corecrud.LogicalUint32, corecrud.LogicalUint64:
+		default:
+			return fmt.Errorf("slicecrud: unsupported proto cursor key type %q for %q", lt, key)
+		}
+		base := compileProtoSingularExtractor[T](lt, steps)
+		b.cursorKeys = append(b.cursorKeys, configuredCursorKey[T]{
+			key:         key,
+			direction:   direction,
+			logicalType: lt,
+			profileID:   defaultComparisonProfile(lt),
+			extract: func(item T) (extractedValue, error) {
+				v, extractErr := base(item)
+				if extractErr != nil {
+					return extractedValue{}, extractErr
+				}
+				if v.null {
+					return extractedValue{logicalType: lt}, nil
+				}
+				return v, nil
+			},
+		})
+		return nil
+	})
 }
 
 // BindEnum binds a Proto enum field stored on T as type S using bidirectional conversion functions.
@@ -669,4 +797,186 @@ func compileSingularExtractor[T any, V any](
 		}
 	}
 	return nil, false, fmt.Errorf("unsupported logical type %q", lt)
+}
+
+func resolveProtoFieldSteps[T proto.Message](path string, expectedLeaf protoreflect.FieldDescriptor) ([]protoreflect.FieldDescriptor, error) {
+	tType := reflect.TypeFor[T]()
+	var sample proto.Message
+	if tType.Kind() == reflect.Pointer {
+		var ok bool
+		sample, ok = reflect.New(tType.Elem()).Interface().(proto.Message)
+		if !ok {
+			return nil, fmt.Errorf("type %v does not implement proto.Message", tType)
+		}
+	} else {
+		var zero T
+		sample = zero
+	}
+	if sample == nil {
+		return nil, fmt.Errorf("unable to resolve message descriptor for %v", tType)
+	}
+
+	msgDesc := sample.ProtoReflect().Descriptor()
+	parts := strings.Split(path, ".")
+	steps := make([]protoreflect.FieldDescriptor, 0, len(parts))
+	for i, part := range parts {
+		fd := msgDesc.Fields().ByName(protoreflect.Name(part))
+		if fd == nil {
+			return nil, fmt.Errorf("field %q not found on %s", part, msgDesc.FullName())
+		}
+		steps = append(steps, fd)
+		if i < len(parts)-1 {
+			if fd.IsList() || fd.IsMap() || fd.Message() == nil {
+				return nil, fmt.Errorf("intermediate segment %q is not a singular message", part)
+			}
+			msgDesc = fd.Message()
+		}
+	}
+	leaf := steps[len(steps)-1]
+	if leaf.FullName() != expectedLeaf.FullName() {
+		return nil, fmt.Errorf("field descriptor %s does not belong to %v", expectedLeaf.FullName(), tType)
+	}
+	return steps, nil
+}
+
+func traverseProtoParents[T proto.Message](item T, steps []protoreflect.FieldDescriptor) (protoreflect.Message, bool) {
+	if any(item) == nil {
+		return nil, false
+	}
+	msg := item.ProtoReflect()
+	if !msg.IsValid() {
+		return nil, false
+	}
+	for i := range len(steps) - 1 {
+		if !msg.Has(steps[i]) {
+			return nil, false
+		}
+		msg = msg.Get(steps[i]).Message()
+		if !msg.IsValid() {
+			return nil, false
+		}
+	}
+	return msg, true
+}
+
+func compileProtoListExtractor[T proto.Message](steps []protoreflect.FieldDescriptor) (valueExtractor[T], error) {
+	leaf := steps[len(steps)-1]
+	switch leaf.Kind() {
+	case protoreflect.StringKind:
+		return func(item T) (extractedValue, error) {
+			msg, ok := traverseProtoParents(item, steps)
+			if !ok || !msg.Has(leaf) {
+				return extractedValue{}, nil
+			}
+			list := msg.Get(leaf).List()
+			out := make([]string, list.Len())
+			for i := range list.Len() {
+				out[i] = list.Get(i).String()
+			}
+			return extractedValue{strSlice: out}, nil
+		}, nil
+	case protoreflect.BoolKind:
+		return func(item T) (extractedValue, error) {
+			msg, ok := traverseProtoParents(item, steps)
+			if !ok || !msg.Has(leaf) {
+				return extractedValue{}, nil
+			}
+			list := msg.Get(leaf).List()
+			out := make([]bool, list.Len())
+			for i := range list.Len() {
+				out[i] = list.Get(i).Bool()
+			}
+			return extractedValue{boolSlice: out}, nil
+		}, nil
+	case protoreflect.EnumKind:
+		return func(item T) (extractedValue, error) {
+			msg, ok := traverseProtoParents(item, steps)
+			if !ok || !msg.Has(leaf) {
+				return extractedValue{}, nil
+			}
+			list := msg.Get(leaf).List()
+			out := make([]int64, list.Len())
+			for i := range list.Len() {
+				out[i] = int64(list.Get(i).Enum())
+			}
+			return extractedValue{intSlice: out}, nil
+		}, nil
+	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind,
+		protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
+		return func(item T) (extractedValue, error) {
+			msg, ok := traverseProtoParents(item, steps)
+			if !ok || !msg.Has(leaf) {
+				return extractedValue{}, nil
+			}
+			list := msg.Get(leaf).List()
+			out := make([]int64, list.Len())
+			for i := range list.Len() {
+				out[i] = list.Get(i).Int()
+			}
+			return extractedValue{intSlice: out}, nil
+		}, nil
+	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind, protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
+		return func(item T) (extractedValue, error) {
+			msg, ok := traverseProtoParents(item, steps)
+			if !ok || !msg.Has(leaf) {
+				return extractedValue{}, nil
+			}
+			list := msg.Get(leaf).List()
+			out := make([]uint64, list.Len())
+			for i := range list.Len() {
+				out[i] = list.Get(i).Uint()
+			}
+			return extractedValue{uintSlice: out}, nil
+		}, nil
+	default:
+		return nil, fmt.Errorf("unsupported repeated field kind %s", leaf.Kind())
+	}
+}
+
+func compileProtoSingularExtractor[T proto.Message](
+	lt corecrud.LogicalType,
+	steps []protoreflect.FieldDescriptor,
+) valueExtractor[T] {
+	leaf := steps[len(steps)-1]
+	hasPresence := leaf.HasPresence()
+	return func(item T) (extractedValue, error) {
+		msg, ok := traverseProtoParents(item, steps)
+		if !ok || (hasPresence && !msg.Has(leaf)) {
+			return extractedValue{logicalType: lt, null: true}, nil
+		}
+		v := msg.Get(leaf)
+		switch lt {
+		case corecrud.LogicalString:
+			return extractedValue{logicalType: lt, strVal: v.String()}, nil
+		case corecrud.LogicalBool:
+			return extractedValue{logicalType: lt, boolVal: v.Bool()}, nil
+		case corecrud.LogicalEnum:
+			return extractedValue{logicalType: lt, intVal: int64(v.Enum())}, nil
+		case corecrud.LogicalInt32, corecrud.LogicalInt64:
+			return extractedValue{logicalType: lt, intVal: v.Int()}, nil
+		case corecrud.LogicalUint32, corecrud.LogicalUint64:
+			return extractedValue{logicalType: lt, uintVal: v.Uint()}, nil
+		case corecrud.LogicalFloat32, corecrud.LogicalFloat64:
+			return extractedValue{logicalType: lt, floatVal: v.Float()}, nil
+		case corecrud.LogicalBytes:
+			return extractedValue{logicalType: lt, bytesVal: slices.Clone(v.Bytes())}, nil
+		case corecrud.LogicalTimestamp:
+			ts, _ := v.Message().Interface().(*timestamppb.Timestamp)
+			if ts == nil {
+				return extractedValue{logicalType: lt, null: true}, nil
+			}
+			return extractedValue{logicalType: lt, timeVal: ts.AsTime()}, nil
+		case corecrud.LogicalDuration:
+			dur, _ := v.Message().Interface().(*durationpb.Duration)
+			if dur == nil {
+				return extractedValue{logicalType: lt, null: true}, nil
+			}
+			return extractedValue{
+				logicalType: lt,
+				durVal:      &durationpb.Duration{Seconds: dur.GetSeconds(), Nanos: dur.GetNanos()},
+			}, nil
+		default:
+			return extractedValue{}, fmt.Errorf("unsupported logical type %q", lt)
+		}
+	}
 }

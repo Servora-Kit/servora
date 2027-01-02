@@ -9,6 +9,8 @@ import (
 	"github.com/Servora-Kit/servora/crud/mapper/testdata/nestedpb"
 	slicecrud "github.com/Servora-Kit/servora/crud/slice"
 	examplev1 "github.com/Servora-Kit/servora/crud/testdata/examplepb"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type sampleUser struct {
@@ -222,5 +224,133 @@ func TestSliceListRepeatedContainsAndEnum(t *testing.T) {
 	}
 	if got := cres.Items(); len(got) != 1 || got[0].ID != "c2" {
 		t.Fatalf("enum result = %+v, want [c2]", got)
+	}
+}
+
+func TestSliceListProtoBindings(t *testing.T) {
+	t.Parallel()
+
+	plan := corecrud.MustBuildResourcePlan[*nestedpb.Account](nestedpb.AccountCRUDDescriptor())
+	fields, err := slicecrud.NewListFields[*nestedpb.Account](
+		slicecrud.FilterOrderProtoFields[*nestedpb.Account](
+			nestedpb.AccountFields.Email,
+			nestedpb.AccountFields.ProfileRank,
+			nestedpb.AccountFields.ProfileAddressCity,
+			nestedpb.AccountFields.CreateTime,
+		),
+		slicecrud.FilterProtoFields[*nestedpb.Account](
+			nestedpb.AccountFields.ProfileTags,
+		),
+		slicecrud.DefaultOrder[*nestedpb.Account](nestedpb.AccountFields.CreateTime, corecrud.OrderDescending),
+		slicecrud.ProtoCursorKey[*nestedpb.Account](nestedpb.AccountFields.Name, corecrud.OrderAscending),
+	)
+	if err != nil {
+		t.Fatalf("NewListFields proto: %v", err)
+	}
+
+	t0 := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	accounts := []*nestedpb.Account{
+		{
+			Name:       "accounts/a-unset-ts",
+			Email:      proto.String("notime@example.com"),
+			Profile:    &nestedpb.Profile{Rank: 10, Tags: []string{"go"}},
+			CreateTime: nil,
+		},
+		{
+			Name:       "accounts/a-1",
+			Email:      proto.String("alice@example.com"),
+			Profile:    &nestedpb.Profile{Rank: 5, Tags: []string{"go", "k8s"}, Address: &nestedpb.Address{City: proto.String("Shanghai")}},
+			CreateTime: timestamppb.New(t0.Add(time.Minute)),
+		},
+		{
+			Name:       "accounts/a-2",
+			Email:      proto.String("bob@example.com"),
+			Profile:    nil,
+			CreateTime: timestamppb.New(t0.Add(2 * time.Minute)),
+		},
+	}
+
+	// Default create_time desc keeps unset Timestamp NULLS LAST.
+	qAll, err := plan.PrepareList(corecrud.ListInput{Collection: "accounts", PageSize: 2})
+	if err != nil {
+		t.Fatalf("PrepareList p1: %v", err)
+	}
+	p1, err := slicecrud.List(accounts, qAll, fields, []byte("proto-accounts"))
+	if err != nil {
+		t.Fatalf("List p1: %v", err)
+	}
+	if got := p1.Items(); len(got) != 2 || got[0].GetName() != "accounts/a-2" || got[1].GetName() != "accounts/a-1" {
+		t.Fatalf("p1 = %+v, want [a-2, a-1]", got)
+	}
+
+	qPage2, err := plan.PrepareList(corecrud.ListInput{
+		Collection: "accounts",
+		PageSize:   2,
+		PageToken:  p1.NextPageToken(),
+	})
+	if err != nil {
+		t.Fatalf("PrepareList p2: %v", err)
+	}
+	p2, err := slicecrud.List(accounts, qPage2, fields, []byte("proto-accounts"))
+	if err != nil {
+		t.Fatalf("List p2: %v", err)
+	}
+	if got := p2.Items(); len(got) != 1 || got[0].GetName() != "accounts/a-unset-ts" {
+		t.Fatalf("p2 = %+v, want [a-unset-ts]", got)
+	}
+
+	// Nested repeated + nested optional submessage filter.
+	qNested, err := plan.PrepareList(corecrud.ListInput{
+		Collection: "accounts",
+		Filter:     `profile.tags:"k8s" AND profile.address.city = "Shanghai"`,
+	})
+	if err != nil {
+		t.Fatalf("PrepareList nested: %v", err)
+	}
+	nestedRes, err := slicecrud.List(accounts, qNested, fields, nil)
+	if err != nil {
+		t.Fatalf("List nested: %v", err)
+	}
+	if got := nestedRes.Items(); len(got) != 1 || got[0].GetName() != "accounts/a-1" {
+		t.Fatalf("nested filter = %+v, want [a-1]", got)
+	}
+
+	// Proto enum + OrderProtoFields check on ClientFixture, plus mismatched descriptor rejection.
+	if b := slicecrud.BindProto[*nestedpb.ClientFixture](nestedpb.AccountFields.Email).Filter(); func() error {
+		_, buildErr := slicecrud.NewListFields[*nestedpb.ClientFixture](
+			b,
+			slicecrud.ProtoCursorKey[*nestedpb.ClientFixture](nestedpb.ClientFixtureFields.Name, corecrud.OrderAscending),
+		)
+		return buildErr
+	}() == nil {
+		t.Fatal("expected mismatched message FieldPath to fail NewListFields")
+	}
+
+	cfPlan := corecrud.MustBuildResourcePlan[*nestedpb.ClientFixture](nestedpb.ClientFixtureCRUDDescriptor())
+	cfFields, err := slicecrud.NewListFields[*nestedpb.ClientFixture](
+		slicecrud.FilterProtoFields[*nestedpb.ClientFixture](nestedpb.ClientFixtureFields.Status),
+		slicecrud.OrderProtoFields[*nestedpb.ClientFixture](nestedpb.ClientFixtureFields.CreateTime),
+		slicecrud.DefaultOrder[*nestedpb.ClientFixture](nestedpb.ClientFixtureFields.CreateTime, corecrud.OrderDescending),
+		slicecrud.ProtoCursorKey[*nestedpb.ClientFixture](nestedpb.ClientFixtureFields.Name, corecrud.OrderAscending),
+	)
+	if err != nil {
+		t.Fatalf("NewListFields ClientFixture: %v", err)
+	}
+	cfQuery, err := cfPlan.PrepareList(corecrud.ListInput{
+		Collection: "clients",
+		Filter:     `status = ACCOUNT_STATUS_ACTIVE`,
+	})
+	if err != nil {
+		t.Fatalf("PrepareList ClientFixture: %v", err)
+	}
+	cfRes, err := slicecrud.List([]*nestedpb.ClientFixture{
+		{Name: "clients/c1", Status: nestedpb.AccountStatus_ACCOUNT_STATUS_DISABLED},
+		{Name: "clients/c2", Status: nestedpb.AccountStatus_ACCOUNT_STATUS_ACTIVE, CreateTime: timestamppb.New(t0)},
+	}, cfQuery, cfFields, nil)
+	if err != nil {
+		t.Fatalf("List ClientFixture: %v", err)
+	}
+	if got := cfRes.Items(); len(got) != 1 || got[0].GetName() != "clients/c2" {
+		t.Fatalf("ClientFixture enum result = %+v, want [clients/c2]", got)
 	}
 }
